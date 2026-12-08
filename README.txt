@@ -9,10 +9,9 @@ CÁCH CHƠI
 - Trả lời ĐÚNG thì được tung 1 chiêu trước khi qua câu tiếp:
     🗡️ Giật điểm : cướp 15% điểm của 1 người (ít nhất 200đ). Người đã về đích vẫn bị giật được!
     🛡️ Khiên     : chặn đòn tấn công tiếp theo nhắm vào mình
-    🌀 Làm nhiễu : khoá đáp án của 1 người trong 5 giây. Nếu người đó đang làm câu thì bị khoá NGAY,
+    🌀 Làm nhiễu : khoá đáp án của 1 người trong 10 giây (bị nhiều người nhiễu cùng lúc cũng chỉ khoá 10 giây). Nếu người đó đang làm câu thì bị khoá NGAY,
                    còn nếu đang ở màn kết quả thì bị khoá ở câu tới.
-- Mỗi người còn có 1 lần 50:50 và 1 lần x2 điểm cho cả trận.
-- Màn hình chủ phòng hiện bảng xếp hạng trực tiếp: ai đang ở câu mấy, ai có khiên, ai đang bị nhiễu,
+- Màn hình chủ phòng hiện TOP 10 trực tiếp: ai đang ở câu mấy, ai có khiên, ai đang bị nhiễu,
   và diễn biến giật điểm. Khi tất cả làm xong thì tự trao giải; giáo viên cũng có thể bấm
   "Kết thúc & trao giải" bất cứ lúc nào.
 
@@ -29,6 +28,8 @@ LƯU Ý QUAN TRỌNG
 - Máy chủ phòng (host.html) chính là "server" của trận đấu: KHÔNG đóng tab, không tải lại trang
   và không để máy ngủ trong lúc chơi. Nếu tải lại thì phòng mất và phải tạo phòng mới.
 - Học sinh lỡ thoát hoặc mất mạng thì chỉ cần mở lại link: game tự vào lại phòng và giữ nguyên điểm.
+- Lớp đông (tới 60 người): máy chủ phòng nên dùng mạng ổn định (cắm dây hoặc Wi-Fi tốt).
+  Mỗi học sinh vẫn xem được hạng của mình trên điện thoại.
 - Nên thử trước với 2-3 điện thoại. Nếu có máy không vào được (một số mạng trường hoặc 4G chặn
   kết nối trực tiếp), thử cho máy đó dùng chung Wi-Fi với máy chủ phòng.
 - Kết nối dùng PeerJS (WebRTC): các máy nói chuyện trực tiếp với máy chủ phòng, không cần tài khoản hay server riêng.

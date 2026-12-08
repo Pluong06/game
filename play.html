@@ -24,15 +24,15 @@
       <div class="rules">
         <div class="rule steal"><span class="rule-ico">🗡️</span><div><b>Giật điểm</b><small>Cướp 15% điểm 1 người</small></div></div>
         <div class="rule shield"><span class="rule-ico">🛡️</span><div><b>Khiên</b><small>Chặn đòn tấn công tiếp theo</small></div></div>
-        <div class="rule jam"><span class="rule-ico">🌀</span><div><b>Làm nhiễu</b><small>Khoá đáp án 1 người 5 giây</small></div></div>
+        <div class="rule jam"><span class="rule-ico">🌀</span><div><b>Làm nhiễu</b><small>Khoá đáp án 1 người 10 giây</small></div></div>
       </div>
 
       <form id="join-form" class="login-form">
         <input type="text" id="room-input" class="room-input" placeholder="MÃ PHÒNG" maxlength="5" required autocomplete="off" />
         <input type="text" id="name-input" placeholder="Tên của bạn..." maxlength="20" required autocomplete="off" />
         <div class="avatar-picker">
-          <p class="label">Chọn nhân vật:</p>
-          <div class="avatars" id="avatar-list"></div>
+          <p class="label">Chọn nhân vật: <span id="avatar-preview" class="avatar-preview"></span></p>
+          <div class="avatars avatar-grid" id="avatar-list"></div>
         </div>
         <button type="submit" id="join-btn" class="btn btn-primary">Vào Phòng ⚔️</button>
         <div id="join-error" class="join-error hidden"></div>
@@ -73,10 +73,6 @@
           </div>
           <div class="progress-bar"><div id="timer-fill" class="timer-fill"></div></div>
         </div>
-        <div class="lifelines">
-          <button type="button" id="btn-5050" class="lifeline-btn">✂️ 50:50 <span class="badge-count">1</span></button>
-          <button type="button" id="btn-double" class="lifeline-btn">⚡ x2 Điểm <span class="badge-count">1</span></button>
-        </div>
         <div class="question-box"><h2 id="question-text"></h2></div>
         <div class="options-wrap">
           <div id="options-grid" class="options-grid"></div>
@@ -101,10 +97,11 @@
           <div class="skill-options">
             <button type="button" class="skill-btn steal" data-skill="steal"><span class="sk-ico">🗡️</span><b>Giật điểm</b><small>Cướp 15%</small></button>
             <button type="button" class="skill-btn shield" data-skill="shield"><span class="sk-ico">🛡️</span><b>Khiên</b><small>Chặn 1 đòn</small></button>
-            <button type="button" class="skill-btn jam" data-skill="jam"><span class="sk-ico">🌀</span><b>Làm nhiễu</b><small>Khoá 5s</small></button>
+            <button type="button" class="skill-btn jam" data-skill="jam"><span class="sk-ico">🌀</span><b>Làm nhiễu</b><small>Khoá 10s</small></button>
           </div>
           <div id="target-picker" class="target-picker hidden">
             <div class="target-title" id="target-title">Chọn mục tiêu:</div>
+            <input type="text" id="target-search" class="target-search" placeholder="🔍 Tìm tên..." autocomplete="off" />
             <div id="target-list" class="target-list scroll"></div>
           </div>
         </div>

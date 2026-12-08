@@ -1,7 +1,7 @@
 
 // ================== CẤU HÌNH ==================
 const QUESTION_TIME = 20;      // giây mỗi câu
-const JAM_TIME = 5;            // giây bị khoá khi dính "Làm nhiễu"
+const JAM_TIME = 10;           // giây bị khoá khi dính "Làm nhiễu"
 const STEAL_RATE = 0.15;       // giật 15% điểm đối thủ
 const STEAL_MIN = 200;         // tối thiểu giật được 200đ (nếu đối thủ có đủ)
 const BOT_TARGET_PLAYER = 0.45; // xác suất bot nhắm vào người chơi
@@ -376,10 +376,6 @@ function loadQuestion() {
     shakeScreen();
   }
 
-  const btnDouble = $("btn-double");
-  btnDouble.classList.remove("active-power");
-  btnDouble.disabled = game.usedDouble;
-  $("btn-5050").disabled = game.used5050;
 
   const qObj = game.questions[game.index];
   $("question-counter").textContent = `Câu ${game.index + 1} / ${game.questions.length}`;
@@ -488,7 +484,6 @@ function handleAnswer(selectedIdx) {
     p.streak++;
     p.maxStreak = Math.max(p.maxStreak, p.streak);
     let earned = calcPoints(secLeft, p.streak);
-    if (game.doubleActive) earned *= 2;
     p.score += earned;
     floatText(p, `+${earned}`, "gain");
     feedbackMsg.innerHTML = `<strong style="color:#4ade80;">Chính xác! +${earned} điểm</strong><br><small style="color:#cbd5e1;">${qObj.explain}</small>`;
@@ -730,27 +725,6 @@ function endRound() {
   nextBtn.textContent = game.index === game.questions.length - 1 ? "Xem Kết Quả 🏆" : "Câu tiếp theo ➔";
   renderArena();
 }
-
-// ================== LIFELINES ==================
-$("btn-5050").addEventListener("click", () => {
-  if (!game || game.used5050 || me().answered) return;
-  game.used5050 = true;
-  $("btn-5050").disabled = true;
-  const qObj = game.questions[game.index];
-  const toHide = shuffle([0, 1, 2, 3].filter(i => i !== qObj.answer)).slice(0, 2);
-  document.querySelectorAll(".option-btn").forEach(optBtn => {
-    if (toHide.includes(Number(optBtn.dataset.idx))) optBtn.classList.add("eliminated");
-  });
-});
-
-$("btn-double").addEventListener("click", () => {
-  if (!game || game.usedDouble || me().answered) return;
-  game.usedDouble = true;
-  game.doubleActive = true;
-  const btn = $("btn-double");
-  btn.disabled = true;
-  btn.classList.add("active-power");
-});
 
 $("next-btn").addEventListener("click", () => {
   if (!game || game.phase !== "review") return;

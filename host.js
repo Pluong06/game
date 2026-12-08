@@ -100,7 +100,7 @@ function sync() {
   syncTimer = setTimeout(() => {
     syncTimer = null;
     broadcast({ t: "players", players: ranking().map(pub) });
-  }, 150);
+  }, H.players.size > 20 ? 500 : 200);
 }
 
 // ---------- Nhận tin ----------
@@ -112,7 +112,6 @@ function onMessage(conn, msg) {
   switch (msg.t) {
     case "next":     return onNext(p);
     case "answer":   return onAnswer(p, msg);
-    case "lifeline": return onLifeline(p, msg);
     case "skill":    return onSkill(p, msg);
   }
 }
@@ -230,8 +229,7 @@ function sendQuestion(p) {
     q: q.q, options: q.options,
     ms: Math.max(0, p.qDeadline - now),
     lockedMs: Math.max(0, p.lockedUntil - now),
-    jammedBy: p.jammedBy ? brief(p.jammedBy) : null,
-    used5050: p.used5050, usedDouble: p.usedDouble
+    jammedBy: p.jammedBy ? brief(p.jammedBy) : null
   });
 }
 
@@ -260,7 +258,6 @@ function resolveAnswer(p, idx, now) {
     p.maxStreak = Math.max(p.maxStreak, p.streak);
     p.correct++;
     let earned = 500 + secLeft * 15 + (p.streak - 1) * 50;
-    if (p.doubleActive) earned *= 2;
     p.earned = earned;
     p.score += earned;
     p.result = "correct";
@@ -291,20 +288,6 @@ function sendResult(p) {
     hasShield: p.shield,
     last: p.qIndex >= H.questions.length - 1
   });
-}
-
-function onLifeline(p, msg) {
-  if (p.state !== "question" || msg.qi !== p.qIndex) return;
-  if (msg.kind === "5050" && !p.used5050) {
-    p.used5050 = true;
-    const q = H.questions[p.qIndex];
-    const hide = shuffle([0, 1, 2, 3].filter(i => i !== q.answer)).slice(0, 2);
-    send(p, { t: "5050", hide });
-  } else if (msg.kind === "double" && !p.usedDouble) {
-    p.usedDouble = true;
-    p.doubleActive = true;
-    send(p, { t: "double" });
-  }
 }
 
 // ---------- Chiêu ----------
@@ -347,8 +330,8 @@ function useSkill(actor, skill, target) {
     const now = Date.now();
     if (target.state === "question") {
       // đang làm câu -> khoá ngay
-      target.lockedUntil = Math.max(target.lockedUntil, now) + JAM_TIME * 1000;
-      target.lockedUntil = Math.min(target.lockedUntil, now + JAM_TIME * 1000 * 2);
+      // không cộng dồn: bị nhiều người nhiễu cùng lúc cũng chỉ khoá tối đa JAM_TIME
+      target.lockedUntil = Math.max(target.lockedUntil, now + JAM_TIME * 1000);
       target.jammedBy = actor;
       send(target, { t: "locked", ms: target.lockedUntil - now, by: brief(actor) });
       hostLog({ kind: "jam", a: brief(actor), t: brief(target) });
@@ -414,13 +397,6 @@ function endGame() {
       <div class="pod-block">${medals[i]}</div>
     </div>
   `).join("");
-  $("end-ranking").innerHTML = rk.map((p, i) => `
-    <li class="fr-item ${i === 0 ? "first" : ""}">
-      <span class="fr-left"><span>#${i + 1}</span><span>${p.avatar}</span><span>${escapeHtml(p.name)}</span>
-      <small class="muted">${p.correct}/${H.questions.length} đúng · chuỗi ${p.maxStreak}🔥</small></span>
-      <span class="fr-score">${fmt(p.score)} đ</span>
-    </li>
-  `).join("");
   showScreen("end");
   sfx.win();
   launchConfetti();
@@ -435,7 +411,7 @@ function sendEnd(p) {
     score: p.score,
     correct: p.correct,
     maxStreak: p.maxStreak,
-    top: rk.slice(0, 5).map(pub)
+    top: rk.slice(0, 3).map(pub)
   });
 }
 
@@ -471,6 +447,7 @@ const rowEls = new Map(); // id -> { li, lastScore }
 function renderBoard() {
   const board = $("live-board");
   const rk = ranking();
+  const TOP = 10; // màn chiếu chỉ hiện top 10
   const total = H.questions.length;
   const now = Date.now();
 
@@ -478,11 +455,19 @@ function renderBoard() {
   $("finished-count").textContent = `${all.filter(p => p.state === "finished").length}/${all.filter(p => p.online || p.state === "finished").length}`;
 
   // ghi vị trí cũ để làm hiệu ứng trượt khi đổi hạng
-  const oldTops = new Map();
-  rowEls.forEach((r, id) => oldTops.set(id, r.li.getBoundingClientRect().top));
+  const oldPos = new Map();
+  rowEls.forEach((r, id) => {
+    if (!r.li.isConnected) return;
+    const b = r.li.getBoundingClientRect();
+    oldPos.set(id, [b.left, b.top]);
+  });
 
   rk.forEach((p, i) => {
     let r = rowEls.get(p.id);
+    if (i >= TOP) { // ngoài top 10: không hiện, chỉ ghi nhận điểm
+      if (r) { r.lastScore = p.score; r.li.remove(); }
+      return;
+    }
     if (!r) {
       const li = document.createElement("li");
       li.className = "lb-row";
@@ -530,13 +515,23 @@ function renderBoard() {
     board.appendChild(li); // sắp xếp lại theo hạng
   });
 
+  // dòng "và X người khác"
+  let more = $("lb-more");
+  if (rk.length > TOP) {
+    if (!more) { more = document.createElement("li"); more.id = "lb-more"; more.className = "lb-more"; }
+    more.textContent = `... và ${rk.length - TOP} người khác đang chiến đấu`;
+    board.appendChild(more);
+  } else if (more) more.remove();
+
   // FLIP: trượt mượt tới vị trí mới
   rowEls.forEach((r, id) => {
-    const old = oldTops.get(id);
-    if (old == null) return;
-    const dy = old - r.li.getBoundingClientRect().top;
-    if (Math.abs(dy) > 2) {
-      r.li.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
+    if (!r.li.isConnected) return;
+    const old = oldPos.get(id);
+    if (!old) return;
+    const b = r.li.getBoundingClientRect();
+    const dx = old[0] - b.left, dy = old[1] - b.top;
+    if (Math.abs(dy) > 2 || Math.abs(dx) > 2) {
+      r.li.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
         { duration: 600, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
     }
   });

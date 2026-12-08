@@ -1078,3 +1078,47 @@ input[type="text"]:focus {
 .btn-block { display: block; width: 100%; margin-top: 14px; }
 .warn-note { font-size: 0.82rem; color: #fca5a5; }
 .target-btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+
+/* ================== LỚP ĐÔNG (60 người) ================== */
+.avatar-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 6px !important;
+  max-height: 168px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.4);
+}
+.avatar-grid .avatar-btn { width: 100%; height: 44px; font-size: 1.4rem; }
+.avatar-preview { font-size: 1.4rem; vertical-align: middle; margin-left: 6px; }
+.target-search {
+  padding: 10px 14px !important; font-size: 0.9rem !important; margin-bottom: 8px;
+}
+
+.container.wide { max-width: 1600px; }
+#game-screen.many .host-grid { grid-template-columns: 3.2fr 1fr; }
+.live-board.cols-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px 10px; align-content: start; }
+.live-board.cols-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px 8px; align-content: start; }
+.live-board.cols-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px 8px; align-content: start; }
+.live-board:not(.cols-1) .lb-row { padding: 5px 10px; gap: 8px; border-width: 1px; border-radius: 10px; }
+.live-board:not(.cols-1) .lr-rank { min-width: 26px; font-size: 0.85rem; }
+.live-board:not(.cols-1) .lr-ava { font-size: 1.35rem; }
+.live-board:not(.cols-1) .lr-name { font-size: 0.92rem; }
+.live-board:not(.cols-1) .lr-q { font-size: 0.68rem; }
+.live-board:not(.cols-1) .lr-bar { height: 5px; }
+.live-board:not(.cols-1) .lr-icons { font-size: 0.85rem; }
+.live-board:not(.cols-1) .lr-score { font-size: 1.05rem; min-width: 60px; }
+.live-board:not(.cols-1) .lb-row .float-text { font-size: 1rem; right: 10px; }
+.live-board.cols-4 .lr-q { display: none; }
+.lobby-players { max-height: 46vh; overflow-y: auto; }
+.host-grid > * { min-width: 0; }
+#game-screen.many .host-grid { grid-template-columns: minmax(0, 3.2fr) minmax(220px, 1fr); }
+.live-board.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.live-board.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.live-board.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lb-row { min-width: 0; }
+@media (max-width: 1400px) {
+  .live-board.cols-4 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.lb-more { list-style: none; text-align: center; color: #94a3b8; font-weight: 700; padding: 8px; }

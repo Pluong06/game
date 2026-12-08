@@ -3,7 +3,7 @@ const ROOM_PREFIX = "p2parena-v1-";
 const PEER_OPTS = { debug: 1 };
 
 const ROUND_TIME = 20;   // giây trả lời mỗi câu
-const JAM_TIME = 5;      // giây bị khoá khi dính Làm nhiễu
+const JAM_TIME = 10;     // giây bị khoá khi dính Làm nhiễu
 const STEAL_RATE = 0.15; // giật 15% điểm
 const STEAL_MIN = 200;   // tối thiểu 200đ (nếu đối thủ có đủ)
 

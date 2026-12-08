@@ -1,5 +1,13 @@
 // ===== HỌC SINH: kết nối tới máy chủ phòng, gửi thao tác, hiển thị kết quả =====
-const AVATARS = ["🦊", "🐼", "🦁", "🐸", "🦄", "🤖", "🐯", "🐧", "🐙", "🦉", "🐨", "🐵"];
+const AVATARS = [
+  "🦊", "🐼", "🦁", "🐸", "🦄", "🤖", "🐯", "🐧", "🐙", "🦉", "🐨", "🐵",
+  "🐶", "🐱", "🐭", "🐹", "🐰", "🐻", "🐷", "🐮", "🐔", "🐤", "🦆", "🦅",
+  "🦇", "🐺", "🐗", "🐴", "🐝", "🦋", "🐌", "🐞", "🐢", "🐍", "🦖", "🦕",
+  "🦀", "🦞", "🐠", "🐬", "🐳", "🦈", "🐊", "🦓", "🦒", "🦘", "🐘", "🦛",
+  "🦏", "🐪", "🦙", "🦥", "🦦", "🦩", "🦚", "🦜", "🦔", "🐲", "👻", "👽",
+  "👾", "🎃", "🤡", "🤠", "🥷", "🧙", "🧛", "🧜", "🧚", "🦸", "🦹", "🧞",
+  "🍄", "🌵", "🍕", "🍩", "🍉", "⚽", "🏀", "🎸", "🚀", "💎", "🔥", "⭐"
+];
 
 const C = {
   peer: null, conn: null, rt: null,
@@ -16,13 +24,17 @@ const C = {
 localStorage.setItem("p2parena_key", C.key);
 
 // ---------- Màn hình vào phòng ----------
-$("avatar-list").innerHTML = AVATARS.map((a, i) =>
-  `<button type="button" class="avatar-btn ${i === 0 ? "selected" : ""}" data-avatar="${a}">${a}</button>`).join("");
+C.avatar = localStorage.getItem("p2parena_avatar") || AVATARS[Math.floor(Math.random() * AVATARS.length)];
+$("avatar-list").innerHTML = AVATARS.map(a =>
+  `<button type="button" class="avatar-btn ${a === C.avatar ? "selected" : ""}" data-avatar="${a}">${a}</button>`).join("");
+$("avatar-preview").textContent = C.avatar;
 document.querySelectorAll(".avatar-btn").forEach(btn => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".avatar-btn").forEach(b => b.classList.remove("selected"));
     btn.classList.add("selected");
     C.avatar = btn.dataset.avatar;
+    $("avatar-preview").textContent = C.avatar;
+    localStorage.setItem("p2parena_avatar", C.avatar);
   });
 });
 
@@ -134,7 +146,7 @@ function renderHud() {
   C.hasShield = p.shield;
   const st = [];
   if (p.shield) st.push(`<span class="st shield">🛡️ Đang có khiên</span>`);
-  if (p.pendingJam) st.push(`<span class="st jam">🌀 Câu sau bị khoá 5s</span>`);
+  if (p.pendingJam) st.push(`<span class="st jam">🌀 Câu sau bị khoá ${JAM_TIME}s</span>`);
   if (p.streak >= 2) st.push(`<span class="st streak">🔥 Chuỗi ${p.streak}</span>`);
   $("hud-status").innerHTML = st.join("");
 }
@@ -201,16 +213,6 @@ function onMsg(msg) {
       break;
     }
 
-    case "5050":
-      document.querySelectorAll(".option-btn").forEach(b => {
-        if (msg.hide.includes(Number(b.dataset.idx))) b.classList.add("eliminated");
-      });
-      break;
-
-    case "double":
-      $("btn-double").classList.add("active-power");
-      break;
-
     case "result": return onResult(msg);
 
     case "skillDone":
@@ -240,8 +242,6 @@ function onQuestion(msg) {
   C.lockedUntil = now + msg.lockedMs;
   C.jammedBy = msg.jammedBy;
   C.answered = false;
-  C.used5050 = msg.used5050;
-  C.usedDouble = msg.usedDouble;
   C.canSkill = false;
 
   $("question-counter").textContent = `Câu ${msg.qi + 1} / ${msg.total}`;
@@ -261,26 +261,10 @@ function onQuestion(msg) {
       sendHost({ t: "answer", qi: C.qi, idx: Number(b.dataset.idx) });
     });
   });
-  $("btn-5050").disabled = C.used5050;
-  $("btn-double").disabled = C.usedDouble;
-  $("btn-double").classList.remove("active-power");
   $("answered-msg").classList.add("hidden");
   showView("question");
   if (msg.lockedMs > 0) { sfx.jam(); shake($("game-screen")); }
 }
-
-$("btn-5050").addEventListener("click", () => {
-  if (C.used5050 || C.answered) return;
-  C.used5050 = true;
-  $("btn-5050").disabled = true;
-  sendHost({ t: "lifeline", kind: "5050", qi: C.qi });
-});
-$("btn-double").addEventListener("click", () => {
-  if (C.usedDouble || C.answered) return;
-  C.usedDouble = true;
-  $("btn-double").disabled = true;
-  sendHost({ t: "lifeline", kind: "double", qi: C.qi });
-});
 
 function onResult(msg) {
   C.qi = msg.qi;
@@ -337,6 +321,7 @@ document.querySelectorAll(".skill-btn").forEach(btn => {
     }
     C.pendingSkill = skill;
     document.querySelectorAll(".skill-btn").forEach(b => b.classList.toggle("chosen", b === btn));
+    $("target-search").value = "";
     renderTargets();
     $("target-picker").classList.remove("hidden");
   });
@@ -344,8 +329,10 @@ document.querySelectorAll(".skill-btn").forEach(btn => {
 
 function renderTargets() {
   const skill = C.pendingSkill;
-  $("target-title").textContent = skill === "steal" ? "🗡️ Giật điểm của ai?" : "🌀 Làm nhiễu ai? (đang làm câu thì bị khoá ngay 5s)";
-  const list = C.players.map((p, i) => ({ p, rank: i + 1 })).filter(x => x.p.id !== C.myId);
+  $("target-title").textContent = skill === "steal" ? "🗡️ Giật điểm của ai?" : `🌀 Làm nhiễu ai? (đang làm câu thì bị khoá ngay ${JAM_TIME}s)`;
+  const query = norm($("target-search").value);
+  const list = C.players.map((p, i) => ({ p, rank: i + 1 }))
+    .filter(x => x.p.id !== C.myId && (!query || norm(x.p.name).includes(query)));
   $("target-list").innerHTML = list.length ? list.map(({ p, rank }) => {
     const off = skill === "jam" && p.finished;
     return `
@@ -356,7 +343,7 @@ function renderTargets() {
       <span class="t-score">${fmt(p.score)}đ</span>
       ${skill === "steal" ? `<span class="t-gain">+${fmt(stealAmount(p.score))}</span>` : ""}
     </button>`;
-  }).join("") : `<div class="empty-note">Không có ai khác trong phòng 😅</div>`;
+  }).join("") : `<div class="empty-note">${query ? "Không tìm thấy ai tên như vậy" : "Không có ai khác trong phòng 😅"}</div>`;
   $("target-list").querySelectorAll(".target-btn").forEach(tb => {
     tb.addEventListener("click", () => {
       if (!C.canSkill || !C.pendingSkill) return;
@@ -364,6 +351,12 @@ function renderTargets() {
     });
   });
 }
+
+// bỏ dấu tiếng Việt để tìm tên dễ hơn
+function norm(s) {
+  return String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").trim();
+}
+$("target-search").addEventListener("input", () => { if (C.pendingSkill) renderTargets(); });
 
 function renderFinished() {
   const p = me();
@@ -393,11 +386,11 @@ function onEvent(ev) {
     shake($("game-screen"));
     toast(`😱 ${who(ev.a)} vừa giật <b>${fmt(ev.amt)}đ</b> của bạn!`, "bad");
   } else if (tMe && ev.kind === "jam") {
-    toast(`🌀 ${who(ev.a)} làm nhiễu bạn! Khoá 5 giây!`, "bad");
+    toast(`🌀 ${who(ev.a)} làm nhiễu bạn! Khoá ${JAM_TIME} giây!`, "bad");
   } else if (tMe && ev.kind === "jamNext") {
     sfx.jam();
     shake($("game-screen"));
-    toast(`🌀 ${who(ev.a)} gài nhiễu bạn! Câu tới bị khoá 5s`, "bad");
+    toast(`🌀 ${who(ev.a)} gài nhiễu bạn! Câu tới bị khoá ${JAM_TIME}s`, "bad");
   } else if (tMe && ev.kind === "blocked") {
     sfx.shield();
     toast(`🛡️ Khiên đã chặn đòn của ${who(ev.a)}!`, "good");
@@ -409,7 +402,7 @@ function onEvent(ev) {
     toast(`💰 Giật thành công <b>+${fmt(ev.amt)}đ</b>!`, "good");
   } else if (aMe && (ev.kind === "jam" || ev.kind === "jamNext")) {
     sfx.jam();
-    toast(ev.kind === "jam" ? `🌀 ${who(ev.t)} bị khoá 5s ngay lúc này!` : `🌀 ${who(ev.t)} sẽ bị khoá 5s ở câu tới!`, "good");
+    toast(ev.kind === "jam" ? `🌀 ${who(ev.t)} bị khoá ${JAM_TIME}s ngay lúc này!` : `🌀 ${who(ev.t)} sẽ bị khoá ${JAM_TIME}s ở câu tới!`, "good");
   } else if (aMe && ev.kind === "shield") {
     sfx.shield();
     toast(`🛡️ Đã bật khiên!`, "good");
