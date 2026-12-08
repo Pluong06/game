@@ -3,12 +3,18 @@ P2P LENDING ARENA - ĐẤU TRƯỜNG TRẮC NGHIỆM CẢ LỚP
 
 CÁCH CHƠI
 ---------
-- Mỗi câu có 20 giây để trả lời. Trả lời càng nhanh càng được nhiều điểm, và trả lời đúng liên tiếp sẽ được cộng thêm điểm chuỗi.
-- Hết giờ thì công bố đáp án. Ai trả lời đúng có 12 giây để TUNG CHIÊU:
-    🗡️ Giật điểm : cướp 15% điểm của 1 người (ít nhất 200đ)
+- Mỗi người tự làm theo tốc độ của mình, không phải chờ ai. Mỗi câu có 20 giây.
+  Trả lời xong là biết đúng/sai ngay rồi bấm qua câu tiếp.
+- Trả lời càng nhanh càng được nhiều điểm, và trả lời đúng liên tiếp sẽ được cộng thêm điểm chuỗi.
+- Trả lời ĐÚNG thì được tung 1 chiêu trước khi qua câu tiếp:
+    🗡️ Giật điểm : cướp 15% điểm của 1 người (ít nhất 200đ). Người đã về đích vẫn bị giật được!
     🛡️ Khiên     : chặn đòn tấn công tiếp theo nhắm vào mình
-    🌀 Làm nhiễu : khoá đáp án của 1 người trong 5 giây đầu câu sau
+    🌀 Làm nhiễu : khoá đáp án của 1 người trong 5 giây. Nếu người đó đang làm câu thì bị khoá NGAY,
+                   còn nếu đang ở màn kết quả thì bị khoá ở câu tới.
 - Mỗi người còn có 1 lần 50:50 và 1 lần x2 điểm cho cả trận.
+- Màn hình chủ phòng hiện bảng xếp hạng trực tiếp: ai đang ở câu mấy, ai có khiên, ai đang bị nhiễu,
+  và diễn biến giật điểm. Khi tất cả làm xong thì tự trao giải; giáo viên cũng có thể bấm
+  "Kết thúc & trao giải" bất cứ lúc nào.
 
 CHƠI ONLINE CẢ LỚP (cần Internet)
 ---------------------------------
@@ -16,9 +22,8 @@ CHƠI ONLINE CẢ LỚP (cần Internet)
    - Vào https://app.netlify.com/drop
    - Kéo thả CẢ THƯ MỤC này vào trang. Sau khoảng 10 giây sẽ có link dạng https://xxx.netlify.app
 2. Giáo viên / người chiếu màn hình mở: https://xxx.netlify.app/host.html
-   -> Màn hình sẽ hiện MÃ PHÒNG và mã QR.
+   -> Màn hình sẽ hiện MÃ PHÒNG và mã QR. Đủ người thì bấm "Bắt Đầu", sau đó màn hình chuyển sang bảng xếp hạng trực tiếp.
 3. Học sinh dùng điện thoại quét QR, hoặc vào https://xxx.netlify.app rồi chọn "Vào Phòng" và nhập mã.
-4. Khi đủ người, bấm "Bắt Đầu". Sau mỗi câu, bấm "Câu tiếp theo" (hoặc nhấn Enter/Space).
 
 LƯU Ý QUAN TRỌNG
 - Máy chủ phòng (host.html) chính là "server" của trận đấu: KHÔNG đóng tab, không tải lại trang
@@ -35,7 +40,7 @@ Mở index.html và chọn "Luyện Tập" để đấu với 3 bot. Chế độ
 CÁC FILE
 --------
 index.html            : trang chính
-host.html, host.js    : màn hình chủ phòng (máy chiếu)
+host.html, host.js    : màn hình chủ phòng (máy chiếu): phòng chờ + bảng xếp hạng trực tiếp
 play.html, play.js    : màn hình học sinh (điện thoại)
 practice.html/.js     : chế độ luyện tập với bot
 questions.js          : bộ câu hỏi (muốn đổi câu hỏi thì sửa file này)

@@ -8,10 +8,10 @@ const C = {
   myId: null, joined: false,
   players: [],
   view: "wait",
-  round: 0, qEndsAt: 0, qTotal: ROUND_TIME * 1000,
+  qi: -1, qEndsAt: 0, qTotal: ROUND_TIME * 1000,
   lockedUntil: 0, jammedBy: null,
   answered: false, used5050: false, usedDouble: false,
-  skillEndsAt: 0, canSkill: false, pendingSkill: null, hasShield: false
+  canSkill: false, pendingSkill: null, hasShield: false
 };
 localStorage.setItem("p2parena_key", C.key);
 
@@ -153,6 +153,7 @@ function logEvent(ev) {
   while (feed.children.length > 3) feed.lastChild.remove();
 }
 
+
 // ---------- Nhận tin từ chủ phòng ----------
 function onMsg(msg) {
   if (!msg || typeof msg !== "object") return;
@@ -173,6 +174,7 @@ function onMsg(msg) {
       C.players = msg.players;
       renderHud();
       if (C.view === "wait") renderWaitPlayers();
+      if (C.view === "finished") renderFinished();
       break;
 
     case "lobby":
@@ -180,20 +182,24 @@ function onMsg(msg) {
       showView("wait");
       break;
 
+    case "start":
+      $("event-feed").innerHTML = "";
+      break;
+
     case "question": return onQuestion(msg);
 
-    case "locked":
+    case "locked": {
+      const fresh = performance.now() >= C.lockedUntil;
       C.lockedUntil = performance.now() + msg.ms;
+      if (msg.by) C.jammedBy = msg.by;
+      if (C.answered) { // bấm đúng lúc bị khoá -> mở lại để chọn sau
+        C.answered = false;
+        document.querySelectorAll(".option-btn").forEach(b => { b.disabled = false; b.classList.remove("picked"); });
+        $("answered-msg").classList.add("hidden");
+      }
+      if (fresh) { sfx.jam(); shake($("game-screen")); }
       break;
-
-    case "answered":
-      C.answered = true;
-      document.querySelectorAll(".option-btn").forEach(b => {
-        b.disabled = true;
-        if (Number(b.dataset.idx) === msg.idx) b.classList.add("picked");
-      });
-      $("answered-msg").classList.remove("hidden");
-      break;
+    }
 
     case "5050":
       document.querySelectorAll(".option-btn").forEach(b => {
@@ -205,25 +211,23 @@ function onMsg(msg) {
       $("btn-double").classList.add("active-power");
       break;
 
-    case "reveal": return onReveal(msg);
+    case "result": return onResult(msg);
 
     case "skillDone":
       C.canSkill = false;
       $("skill-panel").classList.add("hidden");
-      $("skill-wait").textContent = "✅ Đã tung chiêu! Nhìn lên màn hình chính 👀";
+      $("skill-wait").textContent = "✅ Đã tung chiêu! Qua câu tiếp thôi 👉";
       $("skill-wait").classList.remove("hidden");
       break;
 
     case "event": return onEvent(msg.ev);
 
-    case "review": {
-      showView("review");
-      const r = msg.rank;
-      $("review-emoji").textContent = r === 1 ? "👑" : r <= 3 ? "🔥" : "📊";
-      $("review-title").textContent = `Bạn đang hạng #${r} · ${fmt(msg.score)}đ`;
-      $("review-sub").textContent = msg.last ? "Câu cuối rồi! Chờ công bố kết quả..." : "Nhìn lên màn hình chính! Chờ câu tiếp theo...";
+    case "finished":
+      C.finishedInfo = msg;
+      showView("finished");
+      renderFinished();
+      sfx.win();
       break;
-    }
 
     case "end": return onEnd(msg);
   }
@@ -231,32 +235,36 @@ function onMsg(msg) {
 
 function onQuestion(msg) {
   const now = performance.now();
-  C.round = msg.round;
+  C.qi = msg.qi;
   C.qEndsAt = now + msg.ms;
   C.lockedUntil = now + msg.lockedMs;
   C.jammedBy = msg.jammedBy;
-  C.answered = msg.answered;
+  C.answered = false;
   C.used5050 = msg.used5050;
   C.usedDouble = msg.usedDouble;
   C.canSkill = false;
 
-  $("question-counter").textContent = `Câu ${msg.index + 1} / ${msg.total}`;
+  $("question-counter").textContent = `Câu ${msg.qi + 1} / ${msg.total}`;
   $("question-text").textContent = msg.q;
   const letters = ["A", "B", "C", "D"];
   $("options-grid").innerHTML = msg.options.map((opt, i) => `
-    <button type="button" class="option-btn opt-c${i}" data-idx="${i}" ${C.answered ? "disabled" : ""}>
+    <button type="button" class="option-btn" data-idx="${i}">
       <span class="opt-letter">${letters[i]}</span><span>${escapeHtml(opt)}</span>
     </button>`).join("");
   document.querySelectorAll(".option-btn").forEach(b => {
     b.addEventListener("click", () => {
       if (C.answered || performance.now() < C.lockedUntil) return;
-      sendHost({ t: "answer", round: C.round, idx: Number(b.dataset.idx) });
+      C.answered = true;
+      document.querySelectorAll(".option-btn").forEach(x => (x.disabled = true));
+      b.classList.add("picked");
+      $("answered-msg").classList.remove("hidden");
+      sendHost({ t: "answer", qi: C.qi, idx: Number(b.dataset.idx) });
     });
   });
-  $("btn-5050").disabled = C.used5050 || C.answered;
-  $("btn-double").disabled = C.usedDouble || C.answered;
+  $("btn-5050").disabled = C.used5050;
+  $("btn-double").disabled = C.usedDouble;
   $("btn-double").classList.remove("active-power");
-  $("answered-msg").classList.toggle("hidden", !C.answered);
+  $("answered-msg").classList.add("hidden");
   showView("question");
   if (msg.lockedMs > 0) { sfx.jam(); shake($("game-screen")); }
 }
@@ -265,19 +273,19 @@ $("btn-5050").addEventListener("click", () => {
   if (C.used5050 || C.answered) return;
   C.used5050 = true;
   $("btn-5050").disabled = true;
-  sendHost({ t: "lifeline", kind: "5050", round: C.round });
+  sendHost({ t: "lifeline", kind: "5050", qi: C.qi });
 });
 $("btn-double").addEventListener("click", () => {
   if (C.usedDouble || C.answered) return;
   C.usedDouble = true;
   $("btn-double").disabled = true;
-  sendHost({ t: "lifeline", kind: "double", round: C.round });
+  sendHost({ t: "lifeline", kind: "double", qi: C.qi });
 });
 
-function onReveal(msg) {
-  C.round = msg.round;
+function onResult(msg) {
+  C.qi = msg.qi;
+  C.answered = true;
   C.canSkill = msg.canSkill;
-  C.skillEndsAt = performance.now() + msg.ms;
   C.pendingSkill = null;
   const letters = ["A", "B", "C", "D"];
   const banner = $("reveal-banner");
@@ -302,17 +310,29 @@ function onReveal(msg) {
   panel.querySelector('[data-skill="shield"] small').textContent = msg.hasShield ? "Đã có rồi" : "Chặn 1 đòn";
   panel.classList.toggle("hidden", !C.canSkill);
   const wait = $("skill-wait");
-  wait.textContent = C.canSkill ? "" : "😢 Không có chiêu câu này. Coi chừng bị người khác hại!";
+  wait.textContent = C.canSkill ? "" : "😢 Sai thì không có chiêu. Làm nhanh câu tiếp để gỡ!";
   wait.classList.toggle("hidden", C.canSkill);
+
+  const next = $("next-btn");
+  next.disabled = false;
+  next.textContent = msg.last
+    ? (C.canSkill ? "Bỏ qua chiêu & Về đích 🏁" : "Về đích 🏁")
+    : (C.canSkill ? "Bỏ qua chiêu, câu tiếp ➔" : "Câu tiếp theo ➔");
+  C.lastQuestion = msg.last;
   showView("reveal");
 }
+
+$("next-btn").addEventListener("click", () => {
+  $("next-btn").disabled = true;
+  sendHost({ t: "next" });
+});
 
 document.querySelectorAll(".skill-btn").forEach(btn => {
   btn.addEventListener("click", () => {
     if (!C.canSkill) return;
     const skill = btn.dataset.skill;
     if (skill === "shield") {
-      sendHost({ t: "skill", round: C.round, skill: "shield" });
+      sendHost({ t: "skill", qi: C.qi, skill: "shield" });
       return;
     }
     C.pendingSkill = skill;
@@ -324,22 +344,43 @@ document.querySelectorAll(".skill-btn").forEach(btn => {
 
 function renderTargets() {
   const skill = C.pendingSkill;
-  $("target-title").textContent = skill === "steal" ? "🗡️ Giật điểm của ai?" : "🌀 Làm nhiễu ai? (khoá 5s đầu câu sau)";
+  $("target-title").textContent = skill === "steal" ? "🗡️ Giật điểm của ai?" : "🌀 Làm nhiễu ai? (đang làm câu thì bị khoá ngay 5s)";
   const list = C.players.map((p, i) => ({ p, rank: i + 1 })).filter(x => x.p.id !== C.myId);
-  $("target-list").innerHTML = list.length ? list.map(({ p, rank }) => `
-    <button type="button" class="target-btn" data-id="${p.id}">
+  $("target-list").innerHTML = list.length ? list.map(({ p, rank }) => {
+    const off = skill === "jam" && p.finished;
+    return `
+    <button type="button" class="target-btn" data-id="${p.id}" ${off ? "disabled" : ""}>
       <span class="t-rank">#${rank}</span>
       <span class="t-ava">${p.avatar}</span>
-      <span class="t-name">${escapeHtml(p.name)}${p.shield ? " 🛡️" : ""}</span>
+      <span class="t-name">${escapeHtml(p.name)}${p.shield ? " 🛡️" : ""}${p.finished ? " 🏁" : ""}</span>
       <span class="t-score">${fmt(p.score)}đ</span>
       ${skill === "steal" ? `<span class="t-gain">+${fmt(stealAmount(p.score))}</span>` : ""}
-    </button>`).join("") : `<div class="empty-note">Không có ai khác trong phòng 😅</div>`;
+    </button>`;
+  }).join("") : `<div class="empty-note">Không có ai khác trong phòng 😅</div>`;
   $("target-list").querySelectorAll(".target-btn").forEach(tb => {
     tb.addEventListener("click", () => {
       if (!C.canSkill || !C.pendingSkill) return;
-      sendHost({ t: "skill", round: C.round, skill: C.pendingSkill, target: tb.dataset.id });
+      sendHost({ t: "skill", qi: C.qi, skill: C.pendingSkill, target: tb.dataset.id });
     });
   });
+}
+
+function renderFinished() {
+  const p = me();
+  const info = C.finishedInfo || {};
+  if (p) {
+    const rank = C.players.indexOf(p) + 1;
+    $("fin-title").textContent = `Về đích! Đang hạng #${rank}/${C.players.length}`;
+  }
+  const doneCount = C.players.filter(x => x.finished).length;
+  $("fin-sub").textContent = `Đúng ${info.correct ?? "-"}/${info.total ?? "-"} câu · ${doneCount}/${C.players.length} người đã xong. Chờ mọi người...`;
+  const medals = ["🥇", "🥈", "🥉", "#4", "#5"];
+  $("fin-top").innerHTML = C.players.slice(0, 5).map((x, i) => `
+    <li class="fr-item ${x.id === C.myId ? "me" : ""} ${i === 0 ? "first" : ""}">
+      <span class="fr-left"><span>${medals[i]}</span><span>${x.avatar}</span><span>${escapeHtml(x.name)}</span>
+      <small class="muted">${x.finished ? "🏁" : `câu ${Math.min(x.progress + 1, info.total || 12)}`}</small></span>
+      <span class="fr-score">${fmt(x.score)} đ</span>
+    </li>`).join("");
 }
 
 function onEvent(ev) {
@@ -352,9 +393,11 @@ function onEvent(ev) {
     shake($("game-screen"));
     toast(`😱 ${who(ev.a)} vừa giật <b>${fmt(ev.amt)}đ</b> của bạn!`, "bad");
   } else if (tMe && ev.kind === "jam") {
+    toast(`🌀 ${who(ev.a)} làm nhiễu bạn! Khoá 5 giây!`, "bad");
+  } else if (tMe && ev.kind === "jamNext") {
     sfx.jam();
     shake($("game-screen"));
-    toast(`🌀 ${who(ev.a)} làm nhiễu bạn! Câu sau bị khoá 5s`, "bad");
+    toast(`🌀 ${who(ev.a)} gài nhiễu bạn! Câu tới bị khoá 5s`, "bad");
   } else if (tMe && ev.kind === "blocked") {
     sfx.shield();
     toast(`🛡️ Khiên đã chặn đòn của ${who(ev.a)}!`, "good");
@@ -364,9 +407,9 @@ function onEvent(ev) {
   } else if (aMe && ev.kind === "steal") {
     sfx.steal();
     toast(`💰 Giật thành công <b>+${fmt(ev.amt)}đ</b>!`, "good");
-  } else if (aMe && ev.kind === "jam") {
+  } else if (aMe && (ev.kind === "jam" || ev.kind === "jamNext")) {
     sfx.jam();
-    toast(`🌀 ${who(ev.t)} sẽ bị khoá 5s câu sau!`, "good");
+    toast(ev.kind === "jam" ? `🌀 ${who(ev.t)} bị khoá 5s ngay lúc này!` : `🌀 ${who(ev.t)} sẽ bị khoá 5s ở câu tới!`, "good");
   } else if (aMe && ev.kind === "shield") {
     sfx.shield();
     toast(`🛡️ Đã bật khiên!`, "good");
@@ -395,26 +438,27 @@ function onEnd(msg) {
 
 // ---------- Đồng hồ phía học sinh ----------
 setInterval(() => {
+  if (C.view !== "question") return;
   const now = performance.now();
-  if (C.view === "question") {
-    const ms = Math.max(0, C.qEndsAt - now);
-    const sec = Math.ceil(ms / 1000);
-    $("timer-text").textContent = `⏱️ ${sec}s`;
-    $("timer-fill").style.width = `${(ms / C.qTotal) * 100}%`;
-    $("timer-text").classList.toggle("urgent", sec <= 5 && !C.answered);
+  const ms = Math.max(0, C.qEndsAt - now);
+  const sec = Math.ceil(ms / 1000);
+  $("timer-text").textContent = `⏱️ ${sec}s`;
+  $("timer-fill").style.width = `${(ms / C.qTotal) * 100}%`;
+  $("timer-text").classList.toggle("urgent", sec <= 5 && !C.answered);
 
-    const jammed = !C.answered && now < C.lockedUntil;
-    $("jam-overlay").classList.toggle("hidden", !jammed);
-    $("options-grid").classList.toggle("jammed", jammed);
-    if (jammed) {
-      $("jam-text").innerHTML = C.jammedBy
-        ? `${C.jammedBy.avatar} <b>${escapeHtml(C.jammedBy.name)}</b> đang làm nhiễu bạn!`
-        : "Bạn đang bị làm nhiễu!";
-      $("jam-count").textContent = Math.ceil((C.lockedUntil - now) / 1000);
-    }
-  } else if (C.view === "reveal" && C.canSkill) {
-    const sec = Math.max(0, Math.ceil((C.skillEndsAt - now) / 1000));
-    $("skill-timer").textContent = `${sec}s`;
-    $("skill-timer").classList.toggle("urgent", sec <= 4);
+  if (ms <= 0 && !C.answered) {
+    C.answered = true;
+    document.querySelectorAll(".option-btn").forEach(x => (x.disabled = true));
+    sendHost({ t: "answer", qi: C.qi, idx: -1 });
+  }
+
+  const jammed = !C.answered && now < C.lockedUntil;
+  $("jam-overlay").classList.toggle("hidden", !jammed);
+  $("options-grid").classList.toggle("jammed", jammed);
+  if (jammed) {
+    $("jam-text").innerHTML = C.jammedBy
+      ? `${C.jammedBy.avatar} <b>${escapeHtml(C.jammedBy.name)}</b> đang làm nhiễu bạn!`
+      : "Bạn đang bị làm nhiễu!";
+    $("jam-count").textContent = Math.ceil((C.lockedUntil - now) / 1000);
   }
 }, 100);

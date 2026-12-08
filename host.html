@@ -42,45 +42,24 @@
       </div>
     </section>
 
-    <!-- TRONG TRẬN -->
+    <!-- TRONG TRẬN: BẢNG XẾP HẠNG TRỰC TIẾP -->
     <section id="game-screen" class="card">
-      <div class="host-grid">
-        <div class="host-main">
-          <div class="progress-wrapper">
-            <div class="progress-info big">
-              <span id="question-counter">Câu 1 / 12</span>
-              <span id="phase-label" class="phase-label">Trả lời</span>
-              <span id="timer-text">⏱️ 20s</span>
-            </div>
-            <div class="progress-bar">
-              <div id="timer-fill" class="timer-fill"></div>
-            </div>
-          </div>
-
-          <div class="question-box big">
-            <h2 id="question-text">...</h2>
-          </div>
-
-          <div id="host-options" class="host-options"></div>
-
-          <div id="host-explain" class="host-explain hidden"></div>
-
-          <div class="host-controls">
-            <span id="answered-count" class="answered-count"></span>
-            <button type="button" id="skip-btn" class="btn btn-secondary">Kết thúc sớm ⏭️</button>
-            <button type="button" id="next-btn" class="btn btn-primary hidden">Câu tiếp theo ➔</button>
-          </div>
+      <div class="live-head">
+        <div>
+          <h2>🏆 Bảng Xếp Hạng Trực Tiếp</h2>
+          <div class="subtitle" id="live-sub">Mỗi người tự làm theo tốc độ của mình</div>
         </div>
-
-        <aside class="host-side">
-          <div class="side-box">
-            <h3>🏆 Bảng xếp hạng</h3>
-            <ol id="host-board" class="host-board"></ol>
-          </div>
-          <div class="side-box">
-            <h3>⚔️ Diễn biến</h3>
-            <div id="host-feed" class="host-feed"></div>
-          </div>
+        <div class="live-stats">
+          <div class="ls-box"><span id="finished-count">0/0</span><small>đã xong</small></div>
+          <div class="ls-box"><span id="elapsed">00:00</span><small>thời gian</small></div>
+          <button type="button" id="end-btn" class="btn btn-secondary">Kết thúc &amp; trao giải 🏁</button>
+        </div>
+      </div>
+      <div class="host-grid">
+        <ol id="live-board" class="live-board"></ol>
+        <aside class="side-box">
+          <h3>⚔️ Diễn biến</h3>
+          <div id="host-feed" class="host-feed"></div>
         </aside>
       </div>
     </section>

@@ -1,15 +1,16 @@
-// ===== CHỦ PHÒNG: giữ toàn bộ trạng thái trận đấu, học sinh chỉ gửi thao tác =====
+// ===== CHỦ PHÒNG: giữ toàn bộ trạng thái, hiện bảng xếp hạng trực tiếp =====
+// Mỗi học sinh tự làm theo tốc độ riêng: trả lời xong -> biết kết quả -> tung chiêu -> qua câu tiếp.
+const GRACE_MS = 1500; // bù độ trễ mạng khi chấm hết giờ
+
 const H = {
   peer: null,
   code: "",
   players: new Map(), // key -> player
-  phase: "lobby",     // lobby | question | skill | review | done
+  phase: "lobby",     // lobby | playing | done
   questions: [],
-  index: -1,
-  round: 0,
-  endsAt: 0,
-  timerId: null,
-  lastSec: null
+  startedAt: 0,
+  tickId: null,
+  endTimer: null
 };
 let idCounter = 0;
 
@@ -56,7 +57,7 @@ function createRoom() {
     if (err.type === "unavailable-id") {
       H.peer.destroy();
       createRoom();
-    } else if (err.type === "network" || err.type === "server-error" || err.type === "socket-error") {
+    } else if (["network", "server-error", "socket-error"].includes(err.type)) {
       showBanner("Lỗi mạng: không kết nối được máy chủ trung gian. Kiểm tra Internet rồi tải lại trang.");
     } else {
       console.warn("Peer error", err.type, err);
@@ -75,11 +76,16 @@ function send(p, msg) {
 }
 function broadcast(msg) { H.players.forEach(p => send(p, msg)); }
 
+function progress(p) {
+  if (p.state === "finished") return H.questions.length;
+  if (p.state === "result") return p.qIndex + 1;
+  return Math.max(0, p.qIndex);
+}
 function pub(p) {
   return {
     id: p.id, name: p.name, avatar: p.avatar, score: p.score,
-    shield: p.shield, online: p.online, answered: p.answered,
-    pendingJam: !!p.pendingJam, correct: p.correct, streak: p.streak
+    shield: p.shield, online: p.online, correct: p.correct, streak: p.streak,
+    pendingJam: !!p.pendingJam, finished: p.state === "finished", progress: progress(p)
   };
 }
 function ranking() {
@@ -93,8 +99,7 @@ function sync() {
   if (syncTimer) return;
   syncTimer = setTimeout(() => {
     syncTimer = null;
-    const list = ranking().map(pub);
-    broadcast({ t: "players", players: list });
+    broadcast({ t: "players", players: ranking().map(pub) });
   }, 150);
 }
 
@@ -103,12 +108,34 @@ function onMessage(conn, msg) {
   if (!msg || typeof msg !== "object") return;
   if (msg.t === "join") return onJoin(conn, msg);
   const p = H.players.get(conn.playerKey);
-  if (!p) return;
+  if (!p || H.phase !== "playing") return;
   switch (msg.t) {
+    case "next":     return onNext(p);
     case "answer":   return onAnswer(p, msg);
     case "lifeline": return onLifeline(p, msg);
     case "skill":    return onSkill(p, msg);
   }
+}
+
+function newPlayer(key, name, avatar, conn) {
+  return {
+    key, id: "p" + (++idCounter), name, avatar, conn, online: true,
+    score: 0, streak: 0, maxStreak: 0, correct: 0, shield: false,
+    state: "idle", qIndex: -1, qDeadline: 0,
+    lockedUntil: 0, jammedBy: null, pendingJam: null,
+    answer: null, result: null, earned: 0, canSkill: false,
+    used5050: false, usedDouble: false, doubleActive: false
+  };
+}
+
+function resetPlayer(p) {
+  Object.assign(p, {
+    score: 0, streak: 0, maxStreak: 0, correct: 0, shield: false,
+    state: "idle", qIndex: -1, qDeadline: 0,
+    lockedUntil: 0, jammedBy: null, pendingJam: null,
+    answer: null, result: null, earned: 0, canSkill: false,
+    used5050: false, usedDouble: false, doubleActive: false
+  });
 }
 
 function onJoin(conn, msg) {
@@ -122,19 +149,21 @@ function onJoin(conn, msg) {
     p.conn = conn;
     p.online = true;
   } else {
-    p = {
-      key, id: "p" + (++idCounter), name, avatar, conn, online: true,
-      score: 0, streak: 0, maxStreak: 0, correct: 0, shield: false,
-      lockedUntil: 0, jammedBy: null, pendingJam: null,
-      answered: false, answer: null, answerTime: 0, result: null, earned: 0,
-      canSkill: false, used5050: false, usedDouble: false, doubleActive: false
-    };
+    p = newPlayer(key, name, avatar, conn);
     H.players.set(key, p);
-    if (H.phase === "lobby") sfx.join();
+    sfx.join();
   }
   conn.playerKey = key;
-  send(p, { t: "welcome", id: p.id, code: H.code, phase: H.phase, total: H.questions.length || QUESTIONS.length });
-  sendSnapshot(p);
+  send(p, { t: "welcome", id: p.id, code: H.code, phase: H.phase, total: QUESTIONS.length });
+  // gửi lại trạng thái hiện tại (vào muộn / kết nối lại)
+  if (H.phase === "playing") {
+    if (p.state === "idle") serveNext(p);
+    else if (p.state === "question") sendQuestion(p);
+    else if (p.state === "result") sendResult(p);
+    else if (p.state === "finished") sendFinished(p);
+  } else if (H.phase === "done") {
+    sendEnd(p);
+  }
   sync();
 }
 
@@ -143,104 +172,132 @@ function onClose(conn) {
   if (p && p.conn === conn) {
     p.online = false;
     sync();
-    checkAllAnswered();
+    checkAllFinished();
   }
 }
 
-// Gửi trạng thái hiện tại cho người mới vào / vừa kết nối lại
-function sendSnapshot(p) {
-  if (H.phase === "question") sendQuestion(p);
-  else if (H.phase === "skill") sendReveal(p);
-  else if (H.phase === "review") send(p, { t: "review", rank: ranking().indexOf(p) + 1, score: p.score, last: H.index >= H.questions.length - 1 });
-  else if (H.phase === "done") sendEnd(p);
-}
-
-// ---------- Vòng câu hỏi ----------
+// ---------- Trận đấu ----------
 function startGame() {
   H.questions = QUESTIONS.map(item => {
     const opts = shuffle(item.options.map((text, idx) => ({ text, ok: idx === item.answer })));
     return { q: item.q, options: opts.map(o => o.text), answer: opts.findIndex(o => o.ok), explain: item.explain };
   });
-  H.index = -1;
-  H.players.forEach(p => {
-    Object.assign(p, {
-      score: 0, streak: 0, maxStreak: 0, correct: 0, shield: false,
-      lockedUntil: 0, jammedBy: null, pendingJam: null,
-      answered: false, answer: null, canSkill: false,
-      used5050: false, usedDouble: false, doubleActive: false
-    });
-  });
-  // bỏ người đã thoát trước khi bắt đầu
   H.players.forEach((p, k) => { if (!p.online) H.players.delete(k); });
+  H.players.forEach(resetPlayer);
+  H.phase = "playing";
+  H.startedAt = Date.now();
+  clearTimeout(H.endTimer);
   $("host-feed").innerHTML = "";
+  $("live-board").innerHTML = "";
+  rowEls.clear();
+  $("live-sub").textContent = `Phòng ${H.code} · ${H.questions.length} câu · mỗi người tự làm theo tốc độ riêng`;
   showScreen("game");
-  nextQuestion();
+  broadcast({ t: "start" });
+  H.players.forEach(serveNext);
+  clearInterval(H.tickId);
+  H.tickId = setInterval(hostTick, 500);
+  sync();
 }
 
-function nextQuestion() {
-  H.index++;
-  if (H.index >= H.questions.length) return endGame();
-  H.round++;
-  H.phase = "question";
+function serveNext(p) {
+  if (p.state === "question" || p.state === "finished") return;
+  p.canSkill = false;
+  p.qIndex++;
+  if (p.qIndex >= H.questions.length) return finishPlayer(p);
   const now = Date.now();
-  H.endsAt = now + ROUND_TIME * 1000;
-  H.players.forEach(p => {
-    p.answered = false;
-    p.answer = null;
-    p.result = null;
-    p.earned = 0;
-    p.canSkill = false;
-    p.doubleActive = false;
-    p.lockedUntil = 0;
-    if (p.pendingJam) {
-      p.lockedUntil = now + JAM_TIME * 1000;
-      p.jammedBy = p.pendingJam;
-      p.pendingJam = null;
-    }
-  });
-  H.players.forEach(sendQuestion);
-  renderQuestion();
-  startTimer(endQuestion);
+  p.state = "question";
+  p.qDeadline = now + ROUND_TIME * 1000;
+  p.answer = null;
+  p.result = null;
+  p.earned = 0;
+  p.doubleActive = false;
+  p.lockedUntil = 0;
+  if (p.pendingJam) {
+    p.lockedUntil = now + JAM_TIME * 1000;
+    p.jammedBy = p.pendingJam;
+    p.pendingJam = null;
+  }
+  sendQuestion(p);
   sync();
 }
 
 function sendQuestion(p) {
-  const q = H.questions[H.index];
+  const q = H.questions[p.qIndex];
   const now = Date.now();
   send(p, {
     t: "question",
-    round: H.round, index: H.index, total: H.questions.length,
+    qi: p.qIndex, total: H.questions.length,
     q: q.q, options: q.options,
-    ms: Math.max(0, H.endsAt - now),
+    ms: Math.max(0, p.qDeadline - now),
     lockedMs: Math.max(0, p.lockedUntil - now),
     jammedBy: p.jammedBy ? brief(p.jammedBy) : null,
-    answered: p.answered,
     used5050: p.used5050, usedDouble: p.usedDouble
   });
 }
 
+function onNext(p) {
+  if (p.state === "result" || p.state === "idle") serveNext(p);
+}
+
 function onAnswer(p, msg) {
-  if (H.phase !== "question" || msg.round !== H.round || p.answered) return;
+  if (p.state !== "question" || msg.qi !== p.qIndex) return;
   const now = Date.now();
-  if (now < p.lockedUntil) {
-    send(p, { t: "locked", ms: p.lockedUntil - now });
+  const idx = Number(msg.idx);
+  if (idx >= 0 && now < p.lockedUntil) {
+    send(p, { t: "locked", ms: p.lockedUntil - now, by: p.jammedBy ? brief(p.jammedBy) : null });
     return;
   }
-  const idx = Number(msg.idx);
-  if (!(idx >= 0 && idx < 4)) return;
-  p.answered = true;
-  p.answer = idx;
-  p.answerTime = now;
-  send(p, { t: "answered", idx });
+  resolveAnswer(p, idx >= 0 && idx < 4 ? idx : -1, now);
+}
+
+function resolveAnswer(p, idx, now) {
+  const q = H.questions[p.qIndex];
+  const inTime = now <= p.qDeadline + GRACE_MS;
+  p.answer = idx >= 0 ? idx : null;
+  if (idx >= 0 && inTime && idx === q.answer) {
+    const secLeft = Math.max(0, Math.ceil((p.qDeadline - now) / 1000));
+    p.streak++;
+    p.maxStreak = Math.max(p.maxStreak, p.streak);
+    p.correct++;
+    let earned = 500 + secLeft * 15 + (p.streak - 1) * 50;
+    if (p.doubleActive) earned *= 2;
+    p.earned = earned;
+    p.score += earned;
+    p.result = "correct";
+    p.canSkill = true;
+  } else {
+    p.streak = 0;
+    p.earned = 0;
+    p.result = idx >= 0 && inTime ? "wrong" : "timeout";
+    p.canSkill = false;
+  }
+  p.state = "result";
+  sendResult(p);
   sync();
-  checkAllAnswered();
+}
+
+function sendResult(p) {
+  const q = H.questions[p.qIndex];
+  send(p, {
+    t: "result",
+    qi: p.qIndex,
+    answer: q.answer,
+    answerText: q.options[q.answer],
+    explain: q.explain,
+    myAnswer: p.answer,
+    result: p.result,
+    earned: p.earned,
+    canSkill: p.canSkill,
+    hasShield: p.shield,
+    last: p.qIndex >= H.questions.length - 1
+  });
 }
 
 function onLifeline(p, msg) {
-  if (H.phase !== "question" || p.answered || msg.round !== H.round) return;
+  if (p.state !== "question" || msg.qi !== p.qIndex) return;
   if (msg.kind === "5050" && !p.used5050) {
     p.used5050 = true;
-    const q = H.questions[H.index];
+    const q = H.questions[p.qIndex];
     const hide = shuffle([0, 1, 2, 3].filter(i => i !== q.answer)).slice(0, 2);
     send(p, { t: "5050", hide });
   } else if (msg.kind === "double" && !p.usedDouble) {
@@ -250,82 +307,20 @@ function onLifeline(p, msg) {
   }
 }
 
-function checkAllAnswered() {
-  if (H.phase !== "question") return;
-  const online = [...H.players.values()].filter(p => p.online);
-  if (online.length && online.every(p => p.answered)) endQuestion();
-}
-
-function endQuestion() {
-  if (H.phase !== "question") return;
-  stopTimer();
-  const q = H.questions[H.index];
-  H.players.forEach(p => {
-    if (p.answered && p.answer === q.answer) {
-      const secLeft = Math.max(0, Math.ceil((H.endsAt - p.answerTime) / 1000));
-      p.streak++;
-      p.maxStreak = Math.max(p.maxStreak, p.streak);
-      p.correct++;
-      let earned = 500 + secLeft * 15 + (p.streak - 1) * 50;
-      if (p.doubleActive) earned *= 2;
-      p.earned = earned;
-      p.score += earned;
-      p.result = "correct";
-      p.canSkill = true;
-    } else {
-      p.streak = 0;
-      p.earned = 0;
-      p.result = p.answered ? "wrong" : "timeout";
-      p.canSkill = false;
-    }
-  });
-
-  H.phase = "skill";
-  H.endsAt = Date.now() + SKILL_TIME * 1000;
-  H.players.forEach(sendReveal);
-  renderQuestion();
-  const anyone = [...H.players.values()].some(p => p.canSkill && p.online);
-  if (!anyone) {
-    hostLog({ kind: "info", text: "😶 Không ai đúng câu này — không có chiêu nào được tung!" });
-    return endSkill();
-  }
-  sfx.tick();
-  startTimer(endSkill);
-  sync();
-}
-
-function sendReveal(p) {
-  const q = H.questions[H.index];
-  send(p, {
-    t: "reveal",
-    round: H.round,
-    answer: q.answer,
-    answerText: q.options[q.answer],
-    explain: q.explain,
-    myAnswer: p.answer,
-    result: p.result,
-    earned: p.earned,
-    canSkill: p.canSkill,
-    hasShield: p.shield,
-    ms: Math.max(0, H.endsAt - Date.now())
-  });
-}
-
 // ---------- Chiêu ----------
 function onSkill(p, msg) {
-  if (H.phase !== "skill" || msg.round !== H.round || !p.canSkill) return;
+  if (p.state !== "result" || msg.qi !== p.qIndex || !p.canSkill) return;
   const skill = msg.skill;
   if (!SKILLS[skill]) return;
   let target = null;
   if (skill !== "shield") {
     target = [...H.players.values()].find(x => x.id === msg.target);
     if (!target || target === p) return;
+    if (skill === "jam" && target.state === "finished") return;
   }
   p.canSkill = false;
   useSkill(p, skill, target);
   send(p, { t: "skillDone" });
-  const remaining = [...H.players.values()].some(x => x.canSkill && x.online);
-  if (!remaining) setTimeout(endSkill, 1200);
 }
 
 function useSkill(actor, skill, target) {
@@ -348,9 +343,19 @@ function useSkill(actor, skill, target) {
       hostLog({ kind: "steal", a: brief(actor), t: brief(target), amt });
     }
   } else if (skill === "jam") {
-    target.pendingJam = actor;
     sfx.jam();
-    hostLog({ kind: "jam", a: brief(actor), t: brief(target) });
+    const now = Date.now();
+    if (target.state === "question") {
+      // đang làm câu -> khoá ngay
+      target.lockedUntil = Math.max(target.lockedUntil, now) + JAM_TIME * 1000;
+      target.lockedUntil = Math.min(target.lockedUntil, now + JAM_TIME * 1000 * 2);
+      target.jammedBy = actor;
+      send(target, { t: "locked", ms: target.lockedUntil - now, by: brief(actor) });
+      hostLog({ kind: "jam", a: brief(actor), t: brief(target) });
+    } else {
+      target.pendingJam = actor;
+      hostLog({ kind: "jamNext", a: brief(actor), t: brief(target) });
+    }
   }
   sync();
 }
@@ -362,24 +367,40 @@ function hostLog(ev) {
   el.className = `ev big ${eventTone(ev, null)}`;
   el.innerHTML = eventText(ev, null);
   feed.prepend(el);
-  while (feed.children.length > 8) feed.lastChild.remove();
+  while (feed.children.length > 10) feed.lastChild.remove();
 }
 
-function endSkill() {
-  if (H.phase !== "skill") return;
-  stopTimer();
-  H.phase = "review";
-  H.players.forEach(p => { p.canSkill = false; });
-  const last = H.index >= H.questions.length - 1;
-  const rk = ranking();
-  H.players.forEach(p => send(p, { t: "review", rank: rk.indexOf(p) + 1, score: p.score, last }));
-  renderQuestion();
+// ---------- Hoàn thành ----------
+function finishPlayer(p) {
+  p.state = "finished";
+  p.qIndex = H.questions.length;
+  p.canSkill = false;
+  hostLog({ kind: "finish", a: brief(p), total: H.questions.length, score: p.score });
+  sendFinished(p);
   sync();
+  checkAllFinished();
 }
 
-// ---------- Kết thúc ----------
+function sendFinished(p) {
+  send(p, { t: "finished", score: p.score, correct: p.correct, maxStreak: p.maxStreak, total: H.questions.length });
+}
+
+function checkAllFinished() {
+  if (H.phase !== "playing") return;
+  const online = [...H.players.values()].filter(p => p.online);
+  if (online.length && online.every(p => p.state === "finished")) {
+    clearTimeout(H.endTimer);
+    H.endTimer = setTimeout(() => {
+      const still = [...H.players.values()].filter(p => p.online);
+      if (still.every(p => p.state === "finished")) endGame();
+    }, 2500);
+  }
+}
+
 function endGame() {
-  stopTimer();
+  if (H.phase === "done") return;
+  clearInterval(H.tickId);
+  clearTimeout(H.endTimer);
   H.phase = "done";
   H.players.forEach(sendEnd);
   const rk = ranking();
@@ -418,35 +439,22 @@ function sendEnd(p) {
   });
 }
 
-// ---------- Đồng hồ ----------
-function startTimer(onDone) {
-  stopTimer();
-  H.lastSec = null;
-  const total = (H.phase === "skill" ? SKILL_TIME : ROUND_TIME) * 1000;
-  const tick = () => {
-    const ms = Math.max(0, H.endsAt - Date.now());
-    const sec = Math.ceil(ms / 1000);
-    $("timer-text").textContent = `⏱️ ${sec}s`;
-    $("timer-fill").style.width = `${(ms / total) * 100}%`;
-    $("timer-text").classList.toggle("urgent", sec <= 5);
-    if (sec !== H.lastSec && sec <= 5 && sec > 0) sfx.tick();
-    H.lastSec = sec;
-    if (ms <= 0) onDone();
-  };
-  H.timerId = setInterval(tick, 200);
-  tick();
-}
-function stopTimer() {
-  clearInterval(H.timerId);
-  H.timerId = null;
-  $("timer-text").classList.remove("urgent");
+// ---------- Đồng hồ máy chủ: chấm hết giờ + vẽ lại ----------
+function hostTick() {
+  if (H.phase !== "playing") return;
+  const now = Date.now();
+  H.players.forEach(p => {
+    if (p.state === "question" && now > p.qDeadline + GRACE_MS) resolveAnswer(p, -1, now);
+  });
+  const s = Math.floor((now - H.startedAt) / 1000);
+  $("elapsed").textContent = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  renderBoard();
 }
 
 // ---------- Vẽ màn hình ----------
 function renderHost() {
   if (H.phase === "lobby") return renderLobby();
-  renderBoard();
-  renderAnsweredCount();
+  if (H.phase === "playing") renderBoard();
 }
 
 function renderLobby() {
@@ -458,83 +466,80 @@ function renderLobby() {
     : `<div class="empty-note">Chưa có ai vào phòng...</div>`;
 }
 
+const rowEls = new Map(); // id -> { li, lastScore }
+
 function renderBoard() {
+  const board = $("live-board");
   const rk = ranking();
-  $("host-board").innerHTML = rk.slice(0, 12).map((p, i) => {
-    const icons = [
+  const total = H.questions.length;
+  const now = Date.now();
+
+  const all = [...H.players.values()];
+  $("finished-count").textContent = `${all.filter(p => p.state === "finished").length}/${all.filter(p => p.online || p.state === "finished").length}`;
+
+  // ghi vị trí cũ để làm hiệu ứng trượt khi đổi hạng
+  const oldTops = new Map();
+  rowEls.forEach((r, id) => oldTops.set(id, r.li.getBoundingClientRect().top));
+
+  rk.forEach((p, i) => {
+    let r = rowEls.get(p.id);
+    if (!r) {
+      const li = document.createElement("li");
+      li.className = "lb-row";
+      li.innerHTML = `
+        <span class="lr-rank"></span>
+        <span class="lr-ava">${p.avatar}</span>
+        <span class="lr-main">
+          <span class="lr-name">${escapeHtml(p.name)}</span>
+          <span class="lr-prog"><span class="lr-bar"><span class="lr-fill"></span></span><span class="lr-q"></span></span>
+        </span>
+        <span class="lr-icons"></span>
+        <span class="lr-score"></span>`;
+      r = { li, lastScore: p.score };
+      rowEls.set(p.id, r);
+    }
+    const li = r.li;
+    const jammedNow = p.state === "question" && now < p.lockedUntil;
+    li.classList.toggle("lead", i === 0 && p.score > 0);
+    li.classList.toggle("offline", !p.online && p.state !== "finished");
+    li.classList.toggle("done", p.state === "finished");
+    li.classList.toggle("jammed", jammedNow);
+    li.querySelector(".lr-rank").textContent = i === 0 && p.score > 0 ? "👑" : `#${i + 1}`;
+    const prog = progress(p);
+    li.querySelector(".lr-fill").style.width = `${(prog / total) * 100}%`;
+    li.querySelector(".lr-q").textContent = p.state === "finished" ? "🏁 Xong" : `Câu ${Math.min(p.qIndex + 1, total)}/${total}`;
+    li.querySelector(".lr-icons").textContent = [
       p.shield ? "🛡️" : "",
-      p.pendingJam ? "🌀" : "",
-      H.phase === "question" && p.answered ? "✅" : "",
+      jammedNow ? "🌀" : p.pendingJam ? "⏳🌀" : "",
       p.streak >= 3 ? `🔥${p.streak}` : ""
-    ].join(" ");
-    return `
-      <li class="hb-item ${p.online ? "" : "offline"} ${i === 0 && p.score > 0 ? "lead" : ""}">
-        <span class="hb-rank">${i === 0 && p.score > 0 ? "👑" : "#" + (i + 1)}</span>
-        <span class="hb-ava">${p.avatar}</span>
-        <span class="hb-name">${escapeHtml(p.name)}</span>
-        <span class="hb-icons">${icons}</span>
-        <span class="hb-score">${fmt(p.score)}</span>
-      </li>`;
-  }).join("") + (rk.length > 12 ? `<li class="hb-more">... và ${rk.length - 12} người khác</li>` : "");
-}
+    ].filter(Boolean).join(" ");
+    li.querySelector(".lr-score").textContent = fmt(p.score);
 
-function renderAnsweredCount() {
-  const online = [...H.players.values()].filter(p => p.online);
-  const el = $("answered-count");
-  if (H.phase === "question") {
-    el.textContent = `✍️ ${online.filter(p => p.answered).length}/${online.length} đã trả lời`;
-  } else if (H.phase === "skill") {
-    el.textContent = `⚔️ ${online.filter(p => p.canSkill).length} người còn chưa tung chiêu`;
-  } else {
-    el.textContent = "";
-  }
-}
+    if (p.score !== r.lastScore) {
+      const diff = p.score - r.lastScore;
+      r.lastScore = p.score;
+      const f = document.createElement("span");
+      f.className = `float-text ${diff > 0 ? "gain" : "loss"}`;
+      f.textContent = (diff > 0 ? "+" : "") + fmt(diff);
+      li.appendChild(f);
+      f.addEventListener("animationend", () => f.remove());
+      li.classList.remove("flash-up", "flash-down");
+      void li.offsetWidth;
+      li.classList.add(diff > 0 ? "flash-up" : "flash-down");
+    }
+    board.appendChild(li); // sắp xếp lại theo hạng
+  });
 
-function renderQuestion() {
-  const q = H.questions[H.index];
-  const letters = ["A", "B", "C", "D"];
-  $("question-counter").textContent = `Câu ${H.index + 1} / ${H.questions.length}`;
-  $("question-text").textContent = q.q;
-
-  const reveal = H.phase !== "question";
-  const counts = [0, 0, 0, 0];
-  if (reveal) H.players.forEach(p => { if (p.answer != null) counts[p.answer]++; });
-  $("host-options").innerHTML = q.options.map((opt, i) => `
-    <div class="host-opt opt-${i} ${reveal ? (i === q.answer ? "correct" : "dim") : ""}">
-      <span class="opt-letter">${letters[i]}</span>
-      <span class="ho-text">${escapeHtml(opt)}</span>
-      ${reveal ? `<span class="ho-count">${counts[i]} 👤</span>` : ""}
-    </div>
-  `).join("");
-
-  const label = $("phase-label");
-  if (H.phase === "question") {
-    label.textContent = "✍️ Trả lời";
-    label.className = "phase-label";
-  } else if (H.phase === "skill") {
-    label.textContent = "⚔️ TUNG CHIÊU!";
-    label.className = "phase-label skill";
-  } else {
-    label.textContent = "📊 Tổng kết";
-    label.className = "phase-label review";
-    $("timer-text").textContent = "";
-    $("timer-fill").style.width = "0%";
-  }
-
-  const ex = $("host-explain");
-  if (reveal) {
-    ex.innerHTML = `💡 ${escapeHtml(q.explain)}`;
-    ex.classList.remove("hidden");
-  } else {
-    ex.classList.add("hidden");
-  }
-
-  $("skip-btn").classList.toggle("hidden", H.phase === "review");
-  $("skip-btn").textContent = H.phase === "skill" ? "Kết thúc tung chiêu ⏭️" : "Kết thúc sớm ⏭️";
-  const next = $("next-btn");
-  next.classList.toggle("hidden", H.phase !== "review");
-  next.textContent = H.index >= H.questions.length - 1 ? "Xem Kết Quả 🏆" : "Câu tiếp theo ➔";
-  renderHost();
+  // FLIP: trượt mượt tới vị trí mới
+  rowEls.forEach((r, id) => {
+    const old = oldTops.get(id);
+    if (old == null) return;
+    const dy = old - r.li.getBoundingClientRect().top;
+    if (Math.abs(dy) > 2) {
+      r.li.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
+        { duration: 600, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+    }
+  });
 }
 
 // ---------- Nút bấm ----------
@@ -542,27 +547,22 @@ $("start-btn").addEventListener("click", () => {
   if (audioCtx.state === "suspended") audioCtx.resume();
   startGame();
 });
-$("skip-btn").addEventListener("click", () => {
-  if (H.phase === "question") endQuestion();
-  else if (H.phase === "skill") endSkill();
-});
-$("next-btn").addEventListener("click", () => {
-  if (H.phase === "review") nextQuestion();
+$("end-btn").addEventListener("click", () => {
+  if (H.phase !== "playing") return;
+  const notDone = [...H.players.values()].filter(p => p.online && p.state !== "finished").length;
+  if (notDone && !confirm(`Còn ${notDone} người chưa làm xong. Kết thúc trận và trao giải luôn?`)) return;
+  endGame();
 });
 $("restart-btn").addEventListener("click", () => {
   H.phase = "lobby";
   H.players.forEach((p, k) => { if (!p.online) H.players.delete(k); });
+  H.players.forEach(resetPlayer);
   broadcast({ t: "lobby" });
   showScreen("lobby");
   renderLobby();
 });
-document.addEventListener("keydown", e => {
-  if (e.key !== "Enter" && e.key !== " ") return;
-  if (e.target.tagName === "BUTTON") return;
-  if (H.phase === "review") nextQuestion();
-});
 window.addEventListener("beforeunload", e => {
-  if (H.phase !== "lobby" && H.phase !== "done") { e.preventDefault(); e.returnValue = ""; }
+  if (H.phase === "playing") { e.preventDefault(); e.returnValue = ""; }
 });
 
 createRoom();

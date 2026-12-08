@@ -24,7 +24,7 @@
       <div class="rules">
         <div class="rule steal"><span class="rule-ico">🗡️</span><div><b>Giật điểm</b><small>Cướp 15% điểm 1 người</small></div></div>
         <div class="rule shield"><span class="rule-ico">🛡️</span><div><b>Khiên</b><small>Chặn đòn tấn công tiếp theo</small></div></div>
-        <div class="rule jam"><span class="rule-ico">🌀</span><div><b>Làm nhiễu</b><small>Khoá đáp án 5s đầu câu sau</small></div></div>
+        <div class="rule jam"><span class="rule-ico">🌀</span><div><b>Làm nhiễu</b><small>Khoá đáp án 1 người 5 giây</small></div></div>
       </div>
 
       <form id="join-form" class="login-form">
@@ -60,7 +60,7 @@
       <div id="view-wait" class="view active">
         <div class="big-emoji">⏳</div>
         <h2 class="center">Đã vào phòng <span id="wait-code" class="highlight"></span></h2>
-        <p class="subtitle center">Nhìn lên màn hình chính, chờ chủ phòng bắt đầu nhé!</p>
+        <p class="subtitle center">Chờ chủ phòng bắt đầu nhé! Mỗi người tự làm theo tốc độ riêng, trả lời xong là qua câu tiếp.</p>
         <div id="wait-players" class="lobby-players small"></div>
       </div>
 
@@ -86,7 +86,7 @@
             <div id="jam-count" class="jam-count">5</div>
           </div>
         </div>
-        <div id="answered-msg" class="answered-msg hidden">🔒 Đã chốt đáp án! Chờ mọi người...</div>
+        <div id="answered-msg" class="answered-msg hidden">🔒 Đang chấm...</div>
       </div>
 
       <!-- Công bố + tung chiêu -->
@@ -96,8 +96,7 @@
 
         <div id="skill-panel" class="skill-panel hidden">
           <div class="skill-head">
-            <span class="skill-title">🎁 Chọn 1 chiêu!</span>
-            <span id="skill-timer" class="skill-timer">12s</span>
+            <span class="skill-title">🎁 Trả lời đúng! Chọn 1 chiêu:</span>
           </div>
           <div class="skill-options">
             <button type="button" class="skill-btn steal" data-skill="steal"><span class="sk-ico">🗡️</span><b>Giật điểm</b><small>Cướp 15%</small></button>
@@ -110,13 +109,16 @@
           </div>
         </div>
         <div id="skill-wait" class="answered-msg hidden"></div>
+        <button type="button" id="next-btn" class="btn btn-primary btn-block">Câu tiếp theo ➔</button>
       </div>
 
-      <!-- Tổng kết câu -->
-      <div id="view-review" class="view">
-        <div class="big-emoji" id="review-emoji">📊</div>
-        <h2 class="center" id="review-title"></h2>
-        <p class="subtitle center" id="review-sub">Nhìn lên màn hình chính! Chờ câu tiếp theo...</p>
+      <!-- Đã làm xong, chờ người khác -->
+      <div id="view-finished" class="view">
+        <div class="big-emoji">🏁</div>
+        <h2 class="center" id="fin-title">Hoàn thành!</h2>
+        <p class="subtitle center" id="fin-sub">Đang chờ các bạn khác làm xong...</p>
+        <p class="subtitle center warn-note">⚠️ Vẫn có thể bị giật điểm đấy, cầu nguyện đi 🙏</p>
+        <ol id="fin-top" class="final-ranking"></ol>
       </div>
 
       <!-- Kết thúc -->
@@ -130,7 +132,7 @@
           <div class="res-box"><span class="res-label">Chuỗi Max</span><span class="res-value" id="end-streak">0🔥</span></div>
         </div>
         <ol id="end-top" class="final-ranking"></ol>
-        <p class="subtitle center">Chờ chủ phòng mở ván mới...</p>
+        <p class="subtitle center">Nhìn lên màn hình chính! Chờ chủ phòng mở ván mới...</p>
       </div>
     </section>
   </main>

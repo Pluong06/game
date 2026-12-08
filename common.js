@@ -3,7 +3,6 @@ const ROOM_PREFIX = "p2parena-v1-";
 const PEER_OPTS = { debug: 1 };
 
 const ROUND_TIME = 20;   // giây trả lời mỗi câu
-const SKILL_TIME = 12;   // giây tung chiêu sau khi công bố đáp án
 const JAM_TIME = 5;      // giây bị khoá khi dính Làm nhiễu
 const STEAL_RATE = 0.15; // giật 15% điểm
 const STEAL_MIN = 200;   // tối thiểu 200đ (nếu đối thủ có đủ)
@@ -43,7 +42,9 @@ function eventText(ev, meId) {
   switch (ev.kind) {
     case "shield":  return `${A} bật 🛡️ <b>Khiên</b>`;
     case "steal":   return `${A} 🗡️ giật <b>${fmt(ev.amt)}đ</b> của ${T}`;
-    case "jam":     return `${A} 🌀 làm nhiễu ${T} — khoá ${JAM_TIME}s câu sau!`;
+    case "jam":     return `${A} 🌀 làm nhiễu ${T} — khoá ${JAM_TIME}s!`;
+    case "jamNext": return `${A} 🌀 gài nhiễu ${T} — dính ${JAM_TIME}s ở câu tới!`;
+    case "finish":  return `🏁 ${A} đã hoàn thành ${ev.total} câu với <b>${fmt(ev.score)}đ</b>!`;
     case "blocked": return `${T} 🛡️ chặn đứng ${SKILLS[ev.skill].icon} của ${A}!`;
     case "empty":   return `${A} định 🗡️ giật ${T} nhưng... ví trống trơn 😂`;
     case "info":    return ev.text;
@@ -51,7 +52,7 @@ function eventText(ev, meId) {
   return "";
 }
 function eventTone(ev, meId) {
-  if (!meId) return ev.kind === "blocked" ? "block" : ev.kind;
+  if (!meId) return ev.kind === "blocked" ? "block" : ev.kind === "jamNext" ? "jam" : ev.kind;
   const aMe = ev.a && ev.a.id === meId;
   const tMe = ev.t && ev.t.id === meId;
   if (ev.kind === "blocked") return tMe ? "good" : aMe ? "bad" : "";
