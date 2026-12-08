@@ -694,10 +694,10 @@ function useSkill(actor, skill, target) {
       target.jammedBy = actor;
       if (target.isBot) target.answerAt = Math.max(target.answerAt, target.lockedUntil + rand(200, 1200));
       else shakeScreen();
-      logEvent(`${tag(actor)} 🌀 làm nhiễu ${tag(target)} — khoá ${JAM_TIME}s!`, toneFor(actor, target));
+      logEvent(`${tag(actor)} 🌀 làm nhiễu ${tag(target)} — khoá ${JAM_TIME}s! <i class="leu">Lêu lêu 😝</i>`, toneFor(actor, target));
     } else {
       target.pendingJam = actor;
-      logEvent(`${tag(actor)} 🌀 gài nhiễu ${tag(target)} — dính ${JAM_TIME}s ở câu sau!`, toneFor(actor, target));
+      logEvent(`${tag(actor)} 🌀 gài nhiễu ${tag(target)} — dính ${JAM_TIME}s ở câu sau! <i class="leu">Lêu lêu 😜</i>`, toneFor(actor, target));
     }
   }
 

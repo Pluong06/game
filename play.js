@@ -386,11 +386,11 @@ function onEvent(ev) {
     shake($("game-screen"));
     toast(`😱 ${who(ev.a)} vừa giật <b>${fmt(ev.amt)}đ</b> của bạn!`, "bad");
   } else if (tMe && ev.kind === "jam") {
-    toast(`🌀 ${who(ev.a)} làm nhiễu bạn! Khoá ${JAM_TIME} giây!`, "bad");
+    toast(`🌀 ${who(ev.a)} làm nhiễu bạn! Lêu lêu 😝 Khoá ${JAM_TIME} giây!`, "bad");
   } else if (tMe && ev.kind === "jamNext") {
     sfx.jam();
     shake($("game-screen"));
-    toast(`🌀 ${who(ev.a)} gài nhiễu bạn! Câu tới bị khoá ${JAM_TIME}s`, "bad");
+    toast(`🌀 ${who(ev.a)} gài nhiễu bạn! Lêu lêu 😜 Câu tới bị khoá ${JAM_TIME}s`, "bad");
   } else if (tMe && ev.kind === "blocked") {
     sfx.shield();
     toast(`🛡️ Khiên đã chặn đòn của ${who(ev.a)}!`, "good");
@@ -402,7 +402,7 @@ function onEvent(ev) {
     toast(`💰 Giật thành công <b>+${fmt(ev.amt)}đ</b>!`, "good");
   } else if (aMe && (ev.kind === "jam" || ev.kind === "jamNext")) {
     sfx.jam();
-    toast(ev.kind === "jam" ? `🌀 ${who(ev.t)} bị khoá ${JAM_TIME}s ngay lúc này!` : `🌀 ${who(ev.t)} sẽ bị khoá ${JAM_TIME}s ở câu tới!`, "good");
+    toast(ev.kind === "jam" ? `🌀 ${who(ev.t)} bị khoá ${JAM_TIME}s! Lêu lêu 😝` : `🌀 ${who(ev.t)} sẽ bị khoá ${JAM_TIME}s ở câu tới! Lêu lêu 😜`, "good");
   } else if (aMe && ev.kind === "shield") {
     sfx.shield();
     toast(`🛡️ Đã bật khiên!`, "good");

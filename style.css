@@ -1122,3 +1122,26 @@ input[type="text"]:focus {
   .live-board.cols-4 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 .lb-more { list-style: none; text-align: center; color: #94a3b8; font-weight: 700; padding: 8px; }
+
+/* điểm chạy thẳng trong dòng (thay cho chữ nổi) */
+.lr-score { transition: color 0.3s; font-variant-numeric: tabular-nums; }
+.lr-score.up { color: #4ade80; }
+.lr-score.down { color: #f87171; }
+
+/* lêu lêu */
+.leu { font-style: normal; font-weight: 800; color: #f0abfc; }
+.jam-leu {
+  font-size: 1.9rem; font-weight: 800; letter-spacing: 0.06em;
+  color: #f0abfc; text-shadow: 0 0 14px rgba(240, 171, 252, 0.7), 0 3px 0 #7e22ce;
+  animation: leuBounce 0.6s infinite alternate ease-in-out;
+}
+@keyframes leuBounce {
+  from { transform: rotate(-6deg) scale(1); }
+  to { transform: rotate(6deg) scale(1.12); }
+}
+/* dòng bị nhiễu trên màn chiếu: viền tím nhấp nháy, không lắc (đỡ lag, không đè dòng khác) */
+.lb-row.jammed { animation: jamGlow 1s infinite alternate; border-color: #c084fc; }
+@keyframes jamGlow {
+  from { box-shadow: 0 0 0 0 rgba(192, 132, 252, 0); }
+  to { box-shadow: 0 0 16px 2px rgba(192, 132, 252, 0.6); }
+}

@@ -42,8 +42,8 @@ function eventText(ev, meId) {
   switch (ev.kind) {
     case "shield":  return `${A} bật 🛡️ <b>Khiên</b>`;
     case "steal":   return `${A} 🗡️ giật <b>${fmt(ev.amt)}đ</b> của ${T}`;
-    case "jam":     return `${A} 🌀 làm nhiễu ${T} — khoá ${JAM_TIME}s!`;
-    case "jamNext": return `${A} 🌀 gài nhiễu ${T} — dính ${JAM_TIME}s ở câu tới!`;
+    case "jam":     return `${A} 🌀 làm nhiễu ${T} — khoá ${JAM_TIME}s! <i class="leu">Lêu lêu 😝</i>`;
+    case "jamNext": return `${A} 🌀 gài nhiễu ${T} — dính ${JAM_TIME}s ở câu tới! <i class="leu">Lêu lêu 😜</i>`;
     case "finish":  return `🏁 ${A} đã hoàn thành ${ev.total} câu với <b>${fmt(ev.score)}đ</b>!`;
     case "blocked": return `${T} 🛡️ chặn đứng ${SKILLS[ev.skill].icon} của ${A}!`;
     case "empty":   return `${A} định 🗡️ giật ${T} nhưng... ví trống trơn 😂`;

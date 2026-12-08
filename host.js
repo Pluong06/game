@@ -189,6 +189,7 @@ function startGame() {
   $("host-feed").innerHTML = "";
   $("live-board").innerHTML = "";
   rowEls.clear();
+  lastOrderKey = "";
   $("live-sub").textContent = `Phòng ${H.code} · ${H.questions.length} câu · mỗi người tự làm theo tốc độ riêng`;
   showScreen("game");
   broadcast({ t: "start" });
@@ -444,97 +445,119 @@ function renderLobby() {
 
 const rowEls = new Map(); // id -> { li, lastScore }
 
+let lastOrderKey = "";
+
+function setText(el, cache, key, val) {
+  if (cache[key] !== val) { cache[key] = val; el.textContent = val; }
+}
+
 function renderBoard() {
   const board = $("live-board");
   const rk = ranking();
   const TOP = 10; // màn chiếu chỉ hiện top 10
   const total = H.questions.length;
   const now = Date.now();
+  const top = rk.slice(0, TOP);
 
   const all = [...H.players.values()];
   $("finished-count").textContent = `${all.filter(p => p.state === "finished").length}/${all.filter(p => p.online || p.state === "finished").length}`;
 
-  // ghi vị trí cũ để làm hiệu ứng trượt khi đổi hạng
-  const oldPos = new Map();
-  rowEls.forEach((r, id) => {
-    if (!r.li.isConnected) return;
-    const b = r.li.getBoundingClientRect();
-    oldPos.set(id, [b.left, b.top]);
+  // tạo dòng cho người mới lọt top
+  top.forEach(p => {
+    if (rowEls.has(p.id)) return;
+    const li = document.createElement("li");
+    li.className = "lb-row";
+    li.innerHTML = `
+      <span class="lr-rank"></span>
+      <span class="lr-ava">${p.avatar}</span>
+      <span class="lr-main">
+        <span class="lr-name">${escapeHtml(p.name)}</span>
+        <span class="lr-prog"><span class="lr-bar"><span class="lr-fill"></span></span><span class="lr-q"></span></span>
+      </span>
+      <span class="lr-icons"></span>
+      <span class="lr-score"></span>`;
+    rowEls.set(p.id, {
+      li, cache: {},
+      rank: li.querySelector(".lr-rank"), fill: li.querySelector(".lr-fill"),
+      q: li.querySelector(".lr-q"), icons: li.querySelector(".lr-icons"), score: li.querySelector(".lr-score"),
+      shown: p.score, target: p.score
+    });
   });
 
-  rk.forEach((p, i) => {
-    let r = rowEls.get(p.id);
-    if (i >= TOP) { // ngoài top 10: không hiện, chỉ ghi nhận điểm
-      if (r) { r.lastScore = p.score; r.li.remove(); }
-      return;
-    }
-    if (!r) {
-      const li = document.createElement("li");
-      li.className = "lb-row";
-      li.innerHTML = `
-        <span class="lr-rank"></span>
-        <span class="lr-ava">${p.avatar}</span>
-        <span class="lr-main">
-          <span class="lr-name">${escapeHtml(p.name)}</span>
-          <span class="lr-prog"><span class="lr-bar"><span class="lr-fill"></span></span><span class="lr-q"></span></span>
-        </span>
-        <span class="lr-icons"></span>
-        <span class="lr-score"></span>`;
-      r = { li, lastScore: p.score };
-      rowEls.set(p.id, r);
-    }
+  // chỉ sắp xếp lại DOM khi thứ hạng top 10 thực sự đổi
+  const orderKey = top.map(p => p.id).join(",");
+  if (orderKey !== lastOrderKey) {
+    lastOrderKey = orderKey;
+    const oldPos = new Map();
+    rowEls.forEach((r, id) => { if (r.li.isConnected) oldPos.set(id, r.li.getBoundingClientRect().top); });
+    const inTop = new Set(top.map(p => p.id));
+    rowEls.forEach((r, id) => { if (!inTop.has(id) && r.li.isConnected) r.li.remove(); });
+    top.forEach(p => board.appendChild(rowEls.get(p.id).li));
+    let more = $("lb-more");
+    if (rk.length > TOP) {
+      if (!more) { more = document.createElement("li"); more.id = "lb-more"; more.className = "lb-more"; }
+      board.appendChild(more);
+    } else if (more) more.remove();
+    // trượt mượt tới vị trí mới
+    top.forEach(p => {
+      const r = rowEls.get(p.id);
+      const old = oldPos.get(p.id);
+      if (old == null) return;
+      const dy = old - r.li.getBoundingClientRect().top;
+      if (Math.abs(dy) > 2) {
+        r.li.animate([{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
+          { duration: 500, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+      }
+    });
+  }
+  const more = $("lb-more");
+  if (more) setText(more, more, "_t", `... và ${rk.length - TOP} người khác đang chiến đấu`);
+
+  top.forEach((p, i) => {
+    const r = rowEls.get(p.id);
     const li = r.li;
     const jammedNow = p.state === "question" && now < p.lockedUntil;
     li.classList.toggle("lead", i === 0 && p.score > 0);
     li.classList.toggle("offline", !p.online && p.state !== "finished");
     li.classList.toggle("done", p.state === "finished");
     li.classList.toggle("jammed", jammedNow);
-    li.querySelector(".lr-rank").textContent = i === 0 && p.score > 0 ? "👑" : `#${i + 1}`;
-    const prog = progress(p);
-    li.querySelector(".lr-fill").style.width = `${(prog / total) * 100}%`;
-    li.querySelector(".lr-q").textContent = p.state === "finished" ? "🏁 Xong" : `Câu ${Math.min(p.qIndex + 1, total)}/${total}`;
-    li.querySelector(".lr-icons").textContent = [
+    setText(r.rank, r.cache, "rank", i === 0 && p.score > 0 ? "👑" : `#${i + 1}`);
+    const w = `${(progress(p) / total) * 100}%`;
+    if (r.cache.w !== w) { r.cache.w = w; r.fill.style.width = w; }
+    setText(r.q, r.cache, "q", p.state === "finished" ? "🏁 Xong" : `Câu ${Math.min(p.qIndex + 1, total)}/${total}`);
+    setText(r.icons, r.cache, "icons", [
       p.shield ? "🛡️" : "",
       jammedNow ? "🌀" : p.pendingJam ? "⏳🌀" : "",
       p.streak >= 3 ? `🔥${p.streak}` : ""
-    ].filter(Boolean).join(" ");
-    li.querySelector(".lr-score").textContent = fmt(p.score);
-
-    if (p.score !== r.lastScore) {
-      const diff = p.score - r.lastScore;
-      r.lastScore = p.score;
-      const f = document.createElement("span");
-      f.className = `float-text ${diff > 0 ? "gain" : "loss"}`;
-      f.textContent = (diff > 0 ? "+" : "") + fmt(diff);
-      li.appendChild(f);
-      f.addEventListener("animationend", () => f.remove());
-      li.classList.remove("flash-up", "flash-down");
-      void li.offsetWidth;
-      li.classList.add(diff > 0 ? "flash-up" : "flash-down");
-    }
-    board.appendChild(li); // sắp xếp lại theo hạng
+    ].filter(Boolean).join(" "));
+    if (p.score !== r.target) tweenScore(r, p.score);
+    else if (!r.tween) setText(r.score, r.cache, "score", fmt(p.score));
   });
+}
 
-  // dòng "và X người khác"
-  let more = $("lb-more");
-  if (rk.length > TOP) {
-    if (!more) { more = document.createElement("li"); more.id = "lb-more"; more.className = "lb-more"; }
-    more.textContent = `... và ${rk.length - TOP} người khác đang chiến đấu`;
-    board.appendChild(more);
-  } else if (more) more.remove();
-
-  // FLIP: trượt mượt tới vị trí mới
-  rowEls.forEach((r, id) => {
-    if (!r.li.isConnected) return;
-    const old = oldPos.get(id);
-    if (!old) return;
-    const b = r.li.getBoundingClientRect();
-    const dx = old[0] - b.left, dy = old[1] - b.top;
-    if (Math.abs(dy) > 2 || Math.abs(dx) > 2) {
-      r.li.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "translate(0, 0)" }],
-        { duration: 600, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+// Điểm chạy thẳng trong dòng (xanh khi cộng, đỏ khi bị trừ)
+function tweenScore(r, to) {
+  const from = r.shown;
+  r.target = to;
+  r.score.classList.toggle("up", to > from);
+  r.score.classList.toggle("down", to < from);
+  const start = performance.now();
+  const dur = 700;
+  const id = {};
+  r.tween = id;
+  const step = t => {
+    if (r.tween !== id) return;
+    const k = Math.min(1, (t - start) / dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    r.shown = Math.round(from + (to - from) * e);
+    setText(r.score, r.cache, "score", fmt(r.shown));
+    if (k < 1) requestAnimationFrame(step);
+    else {
+      r.tween = null;
+      setTimeout(() => { if (!r.tween) r.score.classList.remove("up", "down"); }, 500);
     }
-  });
+  };
+  requestAnimationFrame(step);
 }
 
 // ---------- Nút bấm ----------
