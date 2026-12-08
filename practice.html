@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>P2P Lending Arena - Luyện tập</title>
+  <link rel="stylesheet" href="style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="bg-shapes">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+    <div class="shape shape-3"></div>
+  </div>
+
+  <main class="container">
+    <!-- MÀN HÌNH ĐĂNG NHẬP -->
+    <section id="login-screen" class="card active">
+      <div class="badge">UNIT 4 • DIGITAL ECONOMY</div>
+      <h1>P2P Lending <span class="highlight">Arena</span></h1>
+      <p class="subtitle">Đấu 1 vs 3 đối thủ lầy lội! Trả lời đúng để nhận điểm <b>và</b> được tung chiêu hại người khác.</p>
+
+      <div class="rules">
+        <div class="rule steal"><span class="rule-ico">🗡️</span><div><b>Giật điểm</b><small>Cướp 15% điểm của 1 đối thủ</small></div></div>
+        <div class="rule shield"><span class="rule-ico">🛡️</span><div><b>Khiên</b><small>Chặn đứng đòn tấn công tiếp theo</small></div></div>
+        <div class="rule jam"><span class="rule-ico">🌀</span><div><b>Làm nhiễu</b><small>Khoá đáp án đối thủ 5 giây</small></div></div>
+      </div>
+
+      <div class="avatar-picker">
+        <p class="label">Chọn nhân vật của bạn:</p>
+        <div class="avatars" id="avatar-list">
+          <button type="button" class="avatar-btn selected" data-avatar="🦊">🦊</button>
+          <button type="button" class="avatar-btn" data-avatar="🐼">🐼</button>
+          <button type="button" class="avatar-btn" data-avatar="🦁">🦁</button>
+          <button type="button" class="avatar-btn" data-avatar="🐸">🐸</button>
+          <button type="button" class="avatar-btn" data-avatar="🦄">🦄</button>
+          <button type="button" class="avatar-btn" data-avatar="🤖">🤖</button>
+        </div>
+      </div>
+
+      <form id="login-form" class="login-form">
+        <input
+          type="text"
+          id="player-name"
+          placeholder="Nhập tên của bạn (VD: Phú Lương)..."
+          maxlength="20"
+          required
+          autocomplete="off"
+        />
+        <button type="submit" class="btn btn-primary">Vào Đấu Trường ⚔️</button>
+      </form>
+      <a href="index.html" class="btn-link back-link" style="margin:-12px 0 16px;">← Về trang chính (chơi online cả lớp)</a>
+
+      <div class="mini-leaderboard">
+        <div class="lb-header">
+          <h3>🏆 Bảng Xếp Hạng Lớp Học</h3>
+          <button type="button" id="clear-lb-btn" class="btn-link" title="Xóa dữ liệu cũ">Reset</button>
+        </div>
+        <ul id="login-lb-list" class="lb-list"></ul>
+      </div>
+    </section>
+
+    <!-- MÀN HÌNH CHƠI GAME -->
+    <section id="quiz-screen" class="card">
+      <div class="top-bar">
+        <div class="player-tag">
+          <span id="hud-avatar">🦊</span>
+          <span id="hud-name">Player</span>
+        </div>
+        <div class="stats">
+          <div class="stat-pill streak" id="streak-box">🔥 <span id="hud-streak">0</span></div>
+          <div class="stat-pill score">💎 <span id="hud-score">0</span></div>
+        </div>
+      </div>
+
+      <!-- ĐẤU TRƯỜNG -->
+      <div id="arena" class="arena"></div>
+      <div id="event-feed" class="event-feed"></div>
+
+      <div class="progress-wrapper">
+        <div class="progress-info">
+          <span id="question-counter">Câu 1 / 12</span>
+          <span id="timer-text">⏱️ 20s</span>
+        </div>
+        <div class="progress-bar">
+          <div id="timer-fill" class="timer-fill"></div>
+        </div>
+      </div>
+
+      <div class="lifelines">
+        <button type="button" id="btn-5050" class="lifeline-btn" title="Loại bỏ 2 đáp án sai">
+          ✂️ 50:50 <span class="badge-count">1</span>
+        </button>
+        <button type="button" id="btn-double" class="lifeline-btn" title="Nhân đôi điểm câu này">
+          ⚡ x2 Điểm <span class="badge-count">1</span>
+        </button>
+      </div>
+
+      <div class="question-box">
+        <h2 id="question-text">Loading question...</h2>
+      </div>
+
+      <div class="options-wrap">
+        <div id="options-grid" class="options-grid"></div>
+        <div id="jam-overlay" class="jam-overlay hidden">
+          <div class="jam-swirl">🌀</div>
+          <div id="jam-text" class="jam-text"></div>
+          <div id="jam-count" class="jam-count">5</div>
+        </div>
+      </div>
+
+      <!-- CHỌN CHIÊU -->
+      <div id="skill-panel" class="skill-panel hidden">
+        <div class="skill-title">🎁 Trả lời đúng! Chọn 1 chiêu:</div>
+        <div class="skill-options">
+          <button type="button" class="skill-btn steal" data-skill="steal">
+            <span class="sk-ico">🗡️</span><b>Giật điểm</b><small>Cướp 15% điểm</small>
+          </button>
+          <button type="button" class="skill-btn shield" data-skill="shield">
+            <span class="sk-ico">🛡️</span><b>Khiên</b><small>Chặn 1 đòn</small>
+          </button>
+          <button type="button" class="skill-btn jam" data-skill="jam">
+            <span class="sk-ico">🌀</span><b>Làm nhiễu</b><small>Khoá 5 giây</small>
+          </button>
+        </div>
+        <div id="target-picker" class="target-picker hidden">
+          <div class="target-title" id="target-title">Chọn mục tiêu:</div>
+          <div id="target-list" class="target-list"></div>
+        </div>
+        <button type="button" id="skip-skill-btn" class="btn-link skip-skill">Bỏ qua</button>
+      </div>
+
+      <div id="feedback-banner" class="feedback-banner hidden">
+        <div id="feedback-msg"></div>
+        <button type="button" id="next-btn" class="btn btn-next">Câu tiếp theo ➔</button>
+      </div>
+    </section>
+
+    <!-- MÀN HÌNH KẾT QUẢ -->
+    <section id="result-screen" class="card">
+      <div class="trophy" id="result-trophy">🏆</div>
+      <h2 id="result-title">Hoàn Thành Xuất Sắc!</h2>
+      <p id="result-subtitle" class="subtitle"></p>
+
+      <ol id="final-ranking" class="final-ranking"></ol>
+
+      <div class="result-stats">
+        <div class="res-box">
+          <span class="res-label">Tổng Điểm</span>
+          <span class="res-value" id="final-score">0</span>
+        </div>
+        <div class="res-box">
+          <span class="res-label">Trả Lời Đúng</span>
+          <span class="res-value" id="final-correct">0/12</span>
+        </div>
+        <div class="res-box">
+          <span class="res-label">Chuỗi Max</span>
+          <span class="res-value" id="final-streak">0🔥</span>
+        </div>
+      </div>
+
+      <div class="mini-leaderboard">
+        <div class="lb-header">
+          <h3>👑 Bảng Xếp Hạng Top Điểm</h3>
+        </div>
+        <ul id="result-lb-list" class="lb-list"></ul>
+      </div>
+
+      <div class="result-actions">
+        <button type="button" id="play-again-btn" class="btn btn-primary">Chơi Lại 🔄</button>
+        <button type="button" id="switch-player-btn" class="btn btn-secondary">Đổi Người Chơi 👤</button>
+      </div>
+    </section>
+  </main>
+
+  <canvas id="confetti-canvas"></canvas>
+  <script src="questions.js"></script>
+  <script src="practice.js"></script>
+</body>
+</html>

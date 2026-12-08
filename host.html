@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>P2P Lending Arena - Chủ phòng</title>
+  <link rel="stylesheet" href="style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body class="host-body">
+  <div class="bg-shapes">
+    <div class="shape shape-1"></div>
+    <div class="shape shape-2"></div>
+    <div class="shape shape-3"></div>
+  </div>
+
+  <main class="container wide">
+    <!-- PHÒNG CHỜ -->
+    <section id="lobby-screen" class="card active">
+      <div class="lobby-head">
+        <div>
+          <div class="badge">UNIT 4 • DIGITAL ECONOMY</div>
+          <h1>P2P Lending <span class="highlight">Arena</span></h1>
+          <p class="subtitle">Quét mã QR hoặc vào link bên dưới, nhập mã phòng để tham gia!</p>
+          <div class="room-code-label">MÃ PHÒNG</div>
+          <div id="room-code" class="room-code">·····</div>
+          <div id="join-link" class="join-link">Đang tạo phòng...</div>
+          <div id="file-warning" class="file-warning hidden">
+            ⚠️ Bạn đang mở file trực tiếp trên máy. Học sinh không vào được link <code>file://</code>.
+            Hãy up thư mục lên <b>Netlify Drop</b> (xem README) rồi mở <b>host.html</b> từ link online.
+          </div>
+        </div>
+        <div id="qr-box" class="qr-box"></div>
+      </div>
+
+      <div class="lobby-players-head">
+        <h3>👥 Người chơi: <span id="player-count">0</span></h3>
+        <button type="button" id="start-btn" class="btn btn-primary" disabled>Bắt Đầu ⚔️</button>
+      </div>
+      <div id="lobby-players" class="lobby-players">
+        <div class="empty-note">Chưa có ai vào phòng...</div>
+      </div>
+    </section>
+
+    <!-- TRONG TRẬN -->
+    <section id="game-screen" class="card">
+      <div class="host-grid">
+        <div class="host-main">
+          <div class="progress-wrapper">
+            <div class="progress-info big">
+              <span id="question-counter">Câu 1 / 12</span>
+              <span id="phase-label" class="phase-label">Trả lời</span>
+              <span id="timer-text">⏱️ 20s</span>
+            </div>
+            <div class="progress-bar">
+              <div id="timer-fill" class="timer-fill"></div>
+            </div>
+          </div>
+
+          <div class="question-box big">
+            <h2 id="question-text">...</h2>
+          </div>
+
+          <div id="host-options" class="host-options"></div>
+
+          <div id="host-explain" class="host-explain hidden"></div>
+
+          <div class="host-controls">
+            <span id="answered-count" class="answered-count"></span>
+            <button type="button" id="skip-btn" class="btn btn-secondary">Kết thúc sớm ⏭️</button>
+            <button type="button" id="next-btn" class="btn btn-primary hidden">Câu tiếp theo ➔</button>
+          </div>
+        </div>
+
+        <aside class="host-side">
+          <div class="side-box">
+            <h3>🏆 Bảng xếp hạng</h3>
+            <ol id="host-board" class="host-board"></ol>
+          </div>
+          <div class="side-box">
+            <h3>⚔️ Diễn biến</h3>
+            <div id="host-feed" class="host-feed"></div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- KẾT THÚC -->
+    <section id="end-screen" class="card">
+      <h2 class="center">🏁 Kết Quả Chung Cuộc</h2>
+      <div id="podium" class="podium"></div>
+      <ol id="end-ranking" class="final-ranking"></ol>
+      <div class="result-actions">
+        <button type="button" id="restart-btn" class="btn btn-primary">Chơi Ván Mới (cùng phòng) 🔄</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="conn-banner" class="conn-banner hidden"></div>
+  <canvas id="confetti-canvas"></canvas>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+  <script src="questions.js"></script>
+  <script src="common.js"></script>
+  <script src="host.js"></script>
+</body>
+</html>
