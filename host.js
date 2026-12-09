@@ -129,6 +129,7 @@ function newPlayer(key, name, avatar, conn) {
 
 function resetPlayer(p) {
   Object.assign(p, {
+    deck: null,
     score: 0, streak: 0, maxStreak: 0, correct: 0, shield: false,
     state: "idle", qIndex: -1, qDeadline: 0,
     lockedUntil: 0, jammedBy: null, pendingJam: null,
@@ -175,12 +176,22 @@ function onClose(conn) {
   }
 }
 
-// ---------- Trận đấu ----------
-function startGame() {
-  H.questions = QUESTIONS.map(item => {
+// ---------- Bộ đề riêng cho từng người ----------
+// Mỗi người: thứ tự câu hỏi khác nhau + thứ tự đáp án A/B/C/D khác nhau -> khó nhắc bài nhau
+function buildDeck() {
+  return shuffle(QUESTIONS).map(item => {
     const opts = shuffle(item.options.map((text, idx) => ({ text, ok: idx === item.answer })));
     return { q: item.q, options: opts.map(o => o.text), answer: opts.findIndex(o => o.ok), explain: item.explain };
   });
+}
+function myQ(p) {
+  if (!p.deck) p.deck = buildDeck();
+  return p.deck[p.qIndex];
+}
+
+// ---------- Trận đấu ----------
+function startGame() {
+  H.questions = QUESTIONS; // chỉ dùng để biết tổng số câu
   H.players.forEach((p, k) => { if (!p.online) H.players.delete(k); });
   H.players.forEach(resetPlayer);
   H.phase = "playing";
@@ -222,7 +233,7 @@ function serveNext(p) {
 }
 
 function sendQuestion(p) {
-  const q = H.questions[p.qIndex];
+  const q = myQ(p);
   const now = Date.now();
   send(p, {
     t: "question",
@@ -250,7 +261,7 @@ function onAnswer(p, msg) {
 }
 
 function resolveAnswer(p, idx, now) {
-  const q = H.questions[p.qIndex];
+  const q = myQ(p);
   const inTime = now <= p.qDeadline + GRACE_MS;
   p.answer = idx >= 0 ? idx : null;
   if (idx >= 0 && inTime && idx === q.answer) {
@@ -275,7 +286,7 @@ function resolveAnswer(p, idx, now) {
 }
 
 function sendResult(p) {
-  const q = H.questions[p.qIndex];
+  const q = myQ(p);
   send(p, {
     t: "result",
     qi: p.qIndex,
